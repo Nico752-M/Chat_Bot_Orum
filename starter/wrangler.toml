@@ -71,7 +71,7 @@ index_name = "horizontes_bot_starter_af7e46_kb"
 [vars]
 BOT_NAME = "Asistente de Orum"
 BUSINESS_NAME = "Orum"
-BOT_LANGUAGE = "esX"
+BOT_LANGUAGE = "es-419"
 BOT_TIMEZONE = "America/Bogota"
 BOT_TIER = "free"  # 'free' | 'pro'
 LLM_PROVIDER = "anthropic"

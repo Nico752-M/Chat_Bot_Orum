@@ -577,7 +577,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     await convs.touchLastMessage(convId);
 
     // Load history (last 20)
-    const history = await msgs.lastN(convId, 20);
+    const history = await msgs.lastN(convId, 10);
     const aiMessages: any[] = history.slice(0, -1).map(mapMessageToAiTurn);
     // Build the LAST user message multimodal-aware: if it carries an
     // [IMAGE_URL: ...] marker AND we're on the Pro tier, attach the image.
@@ -1009,6 +1009,13 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       } catch (e) {
         console.warn("[blindaje] guard falló — fail-open, va la respuesta original:", e);
       }
+    }
+
+    // Coexistencia: si una persona tomó la conversación mientras el bot pensaba,
+    // no se envía la respuesta del bot.
+    if (await convs.isPaused(convId)) {
+      console.log("[processBuffer] conversación pausada mientras se generaba — respuesta descartada");
+      return;
     }
 
     // Persist assistant message (with usage + model_used + tool calls)

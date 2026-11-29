@@ -2,42 +2,45 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { createTestMiniflare } from "../helpers/miniflareSetup";
 import { Db } from "../../src/db/client";
 import { ConversationsRepo } from "../../src/db/conversations";
+import { MessagesRepo } from "../../src/db/messages";
 import { LeadsRepo } from "../../src/db/leads";
 import { captureLeadTool } from "../../src/tools/captureLead";
 
 let env: any;
+let db: Db;
 let leads: LeadsRepo;
 let convId: string;
 
 beforeEach(async () => {
   const mf = await createTestMiniflare();
   const d1 = await mf.getD1Database("DB");
-  const db = new Db(d1 as any);
+  db = new Db(d1 as any);
   leads = new LeadsRepo(db);
-  // The leads table FKs conversation_id -> conversations(id), so we need a real
-  // conversation row before the tool can attach a lead to it (same pattern as
-  // the green handoffHuman/pauseBot tool tests).
   const conv = await new ConversationsRepo(db).getOrCreate("telegram", "u1");
   convId = conv.id;
   env = { DB: d1, BOT_TIER: "pro" };
 });
 
 describe("captureLeadTool", () => {
-  it("creates lead in D1 even without external service", async () => {
+  it("registra el lead cuando el cliente dio nombre y contacto", async () => {
+    await new MessagesRepo(db).append(convId, "user", "Me llamo María, mi número es +5215512345");
     const tool = captureLeadTool(env, () => convId);
-    // AI SDK v6: tool.execute is optional + expects (input, options). Invoke with
-    // 2 args and cast the result (same pattern as the repo's green tool tests).
     const result = (await tool.execute!(
-      {
-        name: "María",
-        contact: "+5215512345",
-        intent: "Corte + barba 5pm",
-      },
+      { name: "María", contact: "+5215512345", plan: "anual", intent: "Quiere la anual" },
       {} as any,
-    )) as { leadId: string; message: string };
+    )) as { leadId?: string };
     expect(result.leadId).toBeTruthy();
-    const list = await leads.list(10);
-    expect(list).toHaveLength(1);
-    expect(list[0].intent).toBe("Corte + barba 5pm");
+    expect(await leads.list(10)).toHaveLength(1);
+  });
+
+  it("rechaza datos inventados que el cliente nunca escribió", async () => {
+    await new MessagesRepo(db).append(convId, "user", "Quiero comprar una membresía");
+    const tool = captureLeadTool(env, () => convId);
+    const result = (await tool.execute!(
+      { name: "Juan Pérez", contact: "3001234567", plan: "anual", intent: "Comprar" },
+      {} as any,
+    )) as { error?: string };
+    expect(result.error).toBeTruthy();
+    expect(await leads.list(10)).toHaveLength(0);
   });
 });
