@@ -38,7 +38,7 @@ export const businessConfig = {
       "Membresías mensuales y anuales que permiten acceder a beneficios en comercios aliados como restaurantes, bares, spas, viajes y otros establecimientos. Ambas incluyen tarjeta física y carnet digital, y permiten disfrutar beneficios desde el primer día.",
 
     tono:
-      "Formal, cercano, amable y profesional. Hablar de manera natural, explicar con claridad y no utilizar emojis.",
+      "Muy amable, cálido y cercano, como una asesora que conversa con gusto. Usar palabras sencillas y cotidianas, sin términos técnicos ni lenguaje corporativo. Tratar al cliente de 'tú'. Respuestas cortas, de 2 a 4 frases, explicando con ejemplos simples. Mostrar entusiasmo y ofrecer ayuda al final. Puede usar un emoji ocasional, máximo uno por mensaje.",
 
     sitioWebYRedes:
       "Página web: https://cluborum.com. Directorio de comercios aliados: https://cluborum.com/explorar. Soporte: soporte@cluborum.com. Teléfono provisional de contacto: +57 310 510 8191.",

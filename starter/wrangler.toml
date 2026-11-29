@@ -71,7 +71,7 @@ index_name = "horizontes_bot_starter_af7e46_kb"
 [vars]
 BOT_NAME = "Asistente de Orum"
 BUSINESS_NAME = "Orum"
-BOT_LANGUAGE = "es-MX"
+BOT_LANGUAGE = "esX"
 BOT_TIMEZONE = "America/Bogota"
 BOT_TIER = "free"  # 'free' | 'pro'
 LLM_PROVIDER = "anthropic"
@@ -96,7 +96,7 @@ LLM_PROVIDER = "anthropic"
 #                     (Modo Agencia · skill /demo). Déjalo APAGADO en un bot real:
 #                     es acceso sin autenticar a tu llave de IA.
 BOT_NICHE = "generico"  # el CLI lo reescribe al giro instalado (restaurante, cafeteria…)
-BUFFER_SECONDS = "15"
+BUFFER_SECONDS = "3"
 # Se llena solo: `forjabot pair` escribe aquí la URL real del worker tras el deploy;
 # y en runtime el bot cae a su propio origin si está vacío (sin edición manual).
 DASHBOARD_BASE_URL = ""
