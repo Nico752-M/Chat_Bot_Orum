@@ -126,8 +126,9 @@ export function diasDelRegistro(texto: string): string[] {
 /** "hoy" se resuelve en la zona horaria del negocio (America/Bogota). */
 export function resolverDia(dia: string, ahora: Date = new Date()): string | null {
   const d = norm(dia);
-  if (d === "hoy") {
-    const nombre = new Intl.DateTimeFormat("es-CO", { weekday: "long", timeZone: "America/Bogota" }).format(ahora);
+  if (d === "hoy" || d === "manana") {
+    const base = d === "manana" ? new Date(ahora.getTime() + 86_400_000) : ahora;
+    const nombre = new Intl.DateTimeFormat("es-CO", { weekday: "long", timeZone: "America/Bogota" }).format(base);
     return norm(nombre);
   }
   return (DIAS as readonly string[]).includes(d) ? d : null;
@@ -154,7 +155,8 @@ const ALIAS_CATEGORIA: Record<string, string> = {
 
 export function filtrarComercios(lista: Comercio[], f: FiltroComercios, ahora: Date = new Date()): Comercio[] {
   const tipo = f.tipo ?? "todos";
-  const dia = f.dia ? resolverDia(f.dia, ahora) : null;
+  const finde = f.dia ? ["fin de semana", "finde"].includes(norm(f.dia)) : false;
+  const dia = f.dia && !finde ? resolverDia(f.dia, ahora) : null;
   const cat = f.categoria ? norm(f.categoria) : "";
   const catKey = ALIAS_CATEGORIA[cat] ?? cat.toUpperCase();
   const nombre = f.nombre ? norm(f.nombre) : "";
@@ -162,6 +164,8 @@ export function filtrarComercios(lista: Comercio[], f: FiltroComercios, ahora: D
     if (!coincideTipo(c, tipo)) return false;
     if (cat && !norm(c.categoria).includes(norm(catKey)) && !norm(etiquetaCategoria(c.categoria)).includes(cat)) return false;
     if (nombre && !norm(c.nombre).includes(nombre)) return false;
+    if (finde && !["sabado", "domingo"].some((d) => diasDelRegistro(c.dias).includes(d))) return false;
+    if (f.dia && !finde && !dia) return false;
     if (dia && !diasDelRegistro(c.dias).includes(dia)) return false;
     return true;
   });
@@ -181,7 +185,7 @@ export function formatearLista(lista: Comercio[], incluirDias = false): string {
       const base = `${nombreLegible(c.nombre)}: ${beneficioLegible(c.beneficio)}`;
       return incluirDias ? `${base} (${c.dias})` : base;
     });
-    bloques.push(`${etiquetaCategoria(cat)}\n\n${lineas.join("\n")}`);
+    bloques.push(`${etiquetaCategoria(cat)}\n${lineas.join("\n")}`);
   }
   return bloques.join("\n\n");
 }
@@ -214,5 +218,10 @@ export function consultarComercios(f: FiltroComercios, ahora: Date = new Date())
       "\n\nSi quieres ver más, dime una categoría (restaurantes, belleza, bares, salud, viajes...) y te muestro los de esa."
     );
   }
-  return formatearLista(hallados, f.incluirDias ?? Boolean(f.dia));
+  const intro = f.dia ? `Estos son los comercios con beneficio para ${f.dia}:` : "Claro, esto fue lo que encontré:";
+  return (
+    intro + "\n\n" +
+    formatearLista(hallados, f.incluirDias ?? Boolean(f.nombre)) +
+    "\n\nSi quieres ver una categoría en particular, dime y te cuento más."
+  );
 }
