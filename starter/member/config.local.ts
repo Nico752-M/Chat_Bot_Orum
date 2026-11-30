@@ -34,7 +34,7 @@ export const businessConfig = {
       "ORUM es un club de beneficios por membresía que conecta personas con comercios aliados para que puedan disfrutar descuentos y beneficios en establecimientos participantes.",
 
     ofrecemos:
-      "Membresías mensuales y anuales que permiten acceder a beneficios en comercios aliados como restaurantes, bares, spas, viajes y otros establecimientos. Ambas incluyen tarjeta física y carnet digital, y permiten disfrutar beneficios desde el primer día.",
+      "Membresías mensuales y anuales que permiten acceder a beneficios en comercios aliados como restaurantes, bares, spas, viajes y otros establecimientos. Ambas incluyen tarjeta física y carnet digital. Los beneficios se habilitan cuando la membresía queda activa después del proceso de pago y activación.",
 
     tono:
       "Muy amable, cálido y cercano, como una asesora que conversa con gusto. Usar palabras sencillas y cotidianas, sin términos técnicos ni lenguaje corporativo. Tratar al cliente de 'tú'. Respuestas cortas, de 2 a 4 frases, explicando con ejemplos simples. Mostrar entusiasmo y ofrecer ayuda al final. Puede usar un emoji ocasional, máximo uno por mensaje.",
@@ -43,102 +43,13 @@ export const businessConfig = {
       "Página web: https://cluborum.com. Directorio de comercios aliados: https://cluborum.com/explorar. Soporte: soporte@cluborum.com. WhatsApp: +57 310 510 8191. Instagram y Facebook: cluborum.co.",
 
     preguntasFrecuentes:
-      "¿Qué es ORUM y cómo funciona? ORUM es un club de beneficios por membresía que conecta socios con comercios aliados. ¿Cuánto cuesta? La membresía mensual cuesta $30.000 COP y la anual $250.000 COP. ¿Qué diferencia hay entre la mensual y la anual? La cantidad de días que puedes usarla; además, la anual permite ahorrar $110.000 COP frente a pagar doce mensualidades. ¿Qué incluye? Ambas membresías incluyen beneficios desde el primer día, tarjeta física y carnet digital. ¿Desde cuándo puedo usar los beneficios? Desde que activamos tu membresía: después del pago te pedimos unos datos y te enviamos un correo de activación donde creas tu contraseña; puede tardar hasta 12 horas en llegar. ¿Qué necesito para usar un beneficio? Tener tu membresía activa y mostrar tu carnet y cédula en el comercio aliado; la membresía es de uso personal. ¿Dónde consulto los comercios? En https://cluborum.com/explorar. ¿Hay cobros automáticos? No. Faltando 5 días para que venza tu membresía te escribimos para preguntarte si quieres renovar. ¿Cómo cancelo o solicito un reembolso? Puedes consultar las condiciones en https://cluborum.com/reembolsos.",
+      "¿Qué es ORUM y cómo funciona? ORUM es un club de beneficios por membresía que conecta socios con comercios aliados. ¿Cuánto cuesta? La membresía mensual cuesta $30.000 COP y la anual $250.000 COP. ¿En qué se diferencian? En la vigencia y la cantidad de días disponibles de cada plan. ¿Qué incluye? Ambas incluyen tarjeta física y carnet digital; los beneficios se pueden usar cuando la membresía esté activa. ¿Desde cuándo puedo usar los beneficios? Después de realizar el pago, debes compartir los datos solicitados y recibir el correo de activación para crear tu contraseña. La activación puede tardar hasta 12 horas. ¿Qué necesito para usar un beneficio? Tener la membresía activa y mostrar tu carnet y documento de identidad; la membresía es personal. ¿Dónde consulto los comercios? En https://cluborum.com/explorar. ¿Hay cobros automáticos? No. ORUM no realiza cobros automáticos; 5 días antes del vencimiento te contacta para preguntarte si deseas renovar y realizar un nuevo pago. ¿Cómo solicito información sobre un reembolso? Consulta https://cluborum.com/reembolsos. Si el cliente solicita un reembolso para su caso concreto, transfiere la solicitud al equipo; no prometas aprobación ni inventes condiciones, porque el documento de origen no contiene una política completa. ¿Cómo recibo soporte? Por WhatsApp al +57 310 510 8191 o por correo a soporte@cluborum.com.",
 
     comercios:
-      `Comercios aliados (72). Formato: nombre|beneficio|días|franja. Días: T=todos, LJ=lunes a jueves, L Ma Mi J V S D (L-Mi = lunes a miércoles). Franja: des=desayuno, alm=almuerzo, tarde=tardeo, bar.\n[Gastronomía]
-      Bendito Brunch|10% o bebida gratis|L-S|des,tarde
-      Coraje|10%|Ma,Mi,S,D|des,cena,tarde
-      Café Real|10%|T|des,tarde
-      Café Santa Maria|10%|T|tarde
-      Casa Blanca|10%|T|des,alm,cena,tarde
-      Dulces Momentos|2x1 en café|Ma,Mi|tarde
-      Koko y Menta|10%|T|tarde
-      La Barra|20%|LJ|alm,cena
-      La Frida|10%|T|des,tarde
-      La Fritangueria|15%|LJ|des,alm,cena
-      Ohana|20%|LJ|alm,cena
-      Yerbabuena|20%|L-Mi|alm,cena
-      La Anfitriona|obsequio|T|alm
-      Smach|20%|LJ|cena
-      Spicy Tacos|20%|LJ|cena
-      Steak House|20%|LJ|cena
-      Tartaro|20%|LJ|cena
-      The Bang|obsequio|T|cena
-      The Pizza Company|20%|LJ|cena
-      Wings Lab|20%|LJ|cena
-      La Barca|10% y 2x1 en bebidas|Ma-D|cena
-      Oliva Garden|10% y 2x1 en bebidas|Ma-D|cena
-      Donde Pipe|20%|LJ|cena
-      Hunger|20%|LJ|cena
-      Juggers|obsequio|T|cena
-      Jugosos|20%|LJ|tarde
-      Kapricho|15%|LJ|cena,tarde
-      La Perreria|20%|LJ|cena
-      La Provoleta|10%|L-Mi|cena
-      Lake Park|15%|Ma,Mi|cena
-      Magic Cakes|2x1 en café|Ma,Mi|tarde
-      Mundo Alitas|10%, 2x1 en bebidas, precio especial|L-Mi,S,D|cena
-      Mystica|15%|LJ|cena
-      Artesana|20%|LJ|cena
-      Barangus|obsequio|T|cena
-      Chickenz|20%|LJ|cena
-      [Bar]
-      Absurdo|20%|LJ|tarde,bar
-      Calibre 40 40|10%|T|tarde,bar
-      Barra Calibre 40|10%|T|tarde,bar
-      [Heladería]
-      Greeco|10% o upgrade gratis|T|tarde
-      Hawaii|obsequio|T|tarde
-      Pecado|20%|LJ|tarde
-      [Galletería]
-      Fun Bakery|10% o precio especial|T|tarde
-      [Alimentos]
-      Bien Estar Alimentos|10%|T
-      Casta Lacteos|20%|L-S
-      Mache|15%|T
-      [Alquiler de autos]
-      JDR Autos|10%|T
-      [Asesoría de imagen]
-      Catalina Commont|10%-15%|L-V
-      [Belleza]
-      Lash Room|15%|L-S
-      Luxury Nails|20%|L,Mi
-      Solo Cejas|10%|L-Mi
-      Tony Nails|15%|L
-      Vanidosas|20%|L
-      Isabella Mendoza|15%|L,Mi
-      Madre Tierra|20%|T
-      [Boutique]
-      Coquette Store|10%|V
-      Woman|10%|L,Mi
-      [Deporte]
-      Farfala Sport|precio especial|T
-      Juan Cabal Fisioterapeuta|precio especial|T
-      [Fotografía]
-      Dresalgado|10%|T
-      [Juegos para niños]
-      La Casa de Alana|50%|T
-      Vivo Aventura|15%|LJ
-      [Odontología]
-      Consultorio Dr. Benavidez|20%|L-V
-      Consultorio Dra. Erika Lozano|15%-20%-50%|L-V
-      [Otros]
-      Tu Maleta|20%|T
-      [Salud]
-      Sagrado Femenino|10% y obsequio|T
-      [Spa y bienestar]
-      Anthali|20%|L-V
-      Leben|obsequio|T
-      [Tecnología]
-      Armor Tech|20% y obsequio|T
-      [Viajes]
-      A Bordo by Ale|5%|T
-      El Capricho Cabalgatas|20%|T
-      Matysam|50%|T`,
+      "DIRECTORIO COMPLETO DE COMERCIOS ALIADOS (72 registros).\nCada registro conserva el nombre, la categoría y el beneficio de la hoja BENEFICIOS COMERCIOS, junto con los días de disponibilidad y los campos HORA/franjas de las hojas GASTRONOMIA y OTROS.\nIMPORTANTE: HORA se conserva literalmente como aparece en el Excel (AM, PM, AM-PM, M-PM o M). No significa una hora exacta del reloj y no debes inventar horas de apertura o cierre. En OTROS el Excel no especifica HORA ni franja de consumo.\nBENDITO BRUNCH | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO O BEBIDA GRATIS | Días: lunes, martes, miércoles, jueves, viernes y sábado | HORA: AM | Franja: desayuno, tardeo\nCORAJE | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: martes, miércoles, sábado y domingo | HORA: AM-PM | Franja: desayuno, cena, tardeo\nCAFÉ REAL | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: desayuno, tardeo\nCAFÉ SANTA MARIA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: tardeo\nCASA BLANCA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: desayuno, almuerzo, cena, tardeo\nDULCES MOMENTOS | Categoría: GASTRONOMIA | Beneficio: 2X1 EN BEBIDAS A BASE DE CAFÉ | Días: martes y miércoles | HORA: AM-PM | Franja: tardeo\nKOKO Y MENTA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: tardeo\nLA BARRA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: M-PM | Franja: almuerzo, cena\nLA FRIDA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: desayuno, tardeo\nLA FRITANGUERIA | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: AM-PM | Franja: desayuno, almuerzo, cena\nOHANA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: M-PM | Franja: almuerzo, cena\nYERBABUENA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes, martes y miércoles | HORA: M-PM | Franja: almuerzo, cena\nLA ANFITRIONA | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: M | Franja: almuerzo\nPECADO | Categoría: HELADERIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: tardeo\nSMACH | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nSPICY TACOS | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nSTEAK HOUSE | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nTARTARO | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nTHE BANG | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: cena\nTHE PIZZA COMPANY | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nWINGS LAB | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nLA BARCA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO Y 2X1 EN BEBIDAS | Días: martes a domingo | HORA: PM | Franja: cena\nOLIVA GARDEN | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO Y 2X1 EN BEBIDAS | Días: martes a domingo | HORA: PM | Franja: cena\nCALIBRE 40 40 | Categoría: BAR | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: PM | Franja: tardeo, bar\nDONDE PIPE | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nGREECO | Categoría: HELADERIA | Beneficio: 10% DESCUENTO O UPGRADE GRATIS | Días: todos los días | HORA: PM | Franja: tardeo\nHAWAII | Categoría: HELADERIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: tardeo\nHUNGER | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nFUN BAKERY | Categoría: GALLETERIA | Beneficio: 10% DESCUENTO O PRECIO ESPECIAL | Días: todos los días | HORA: PM | Franja: tardeo\nJUGGERS | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: cena\nJUGOSOS | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: tardeo\nKAPRICHO | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena, tardeo\nLA PERRERIA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nLA PROVOLETA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: lunes, martes y miércoles | HORA: PM | Franja: cena\nLAKE PARK | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: martes y miércoles | HORA: PM | Franja: cena\nMAGIC CAKES | Categoría: GASTRONOMIA | Beneficio: 2X1 EN BEBIDAS A BASE DE CAFÉ | Días: martes y miércoles | HORA: PM | Franja: tardeo\nMUNDO ALITAS | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO, 2X1 EN BEBIDAS Y PRECIO ESPECIAL | Días: lunes, martes, miércoles, sábado y domingo | HORA: PM | Franja: cena\nMYSTICA | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nABSURDO | Categoría: BAR | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: tardeo, bar\nARTESANA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nBARANGUS | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: cena\nBARRA CALIBRE 40 | Categoría: BAR | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: PM | Franja: tardeo, bar\nCHICKENZ | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nBIEN ESTAR ALIMENTOS | Categoría: ALIMENTOS | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nCASTA LACTEOS | Categoría: ALIMENTOS | Beneficio: 20% DESCUENTO | Días: lunes a sábado | HORA: no especificada | Franja: no especificada\nMACHE | Categoría: ALIMENTOS | Beneficio: 15% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nJDR AUTOS | Categoría: ALQUILER AUTOS | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nCATALINA COMMONT | Categoría: ASESORIA IMAGEN | Beneficio: 10% - 15% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nISABELLA MENDOZA CUIDADO CAPILAR | Categoría: BELLEZA | Beneficio: 15% DESCUENTO | Días: lunes y miércoles | HORA: no especificada | Franja: no especificada\nLASH ROOM | Categoría: BELLEZA | Beneficio: 15% DESCUENTO | Días: lunes a sábado | HORA: no especificada | Franja: no especificada\nLUXURY NAILS | Categoría: BELLEZA | Beneficio: 20% DESCUENTO | Días: lunes y miércoles | HORA: no especificada | Franja: no especificada\nSOLO CEJAS | Categoría: BELLEZA | Beneficio: 10% DESCUENTO | Días: lunes, martes y miércoles | HORA: no especificada | Franja: no especificada\nTONY NAILS | Categoría: BELLEZA | Beneficio: 15% DESCUENTO | Días: lunes | HORA: no especificada | Franja: no especificada\nVANIDOSAS | Categoría: BELLEZA | Beneficio: 20% DESCUENTO | Días: lunes | HORA: no especificada | Franja: no especificada\nCOQUETTE STORE | Categoría: BOUTIQUE | Beneficio: 10% DESCUENTO | Días: viernes | HORA: no especificada | Franja: no especificada\nWOMAN | Categoría: BOUTIQUE | Beneficio: 10% DESCUENTO | Días: lunes y miércoles | HORA: no especificada | Franja: no especificada\nMADRE TIERRA | Categoría: CUIDADO CAPILAR | Beneficio: 20% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nFARFALA SPORT | Categoría: DEPORTE | Beneficio: PRECIOS ESPECIALES | Días: todos los días | HORA: no especificada | Franja: no especificada\nJUAN CABAL FISIOTERAPEUTA | Categoría: DEPORTE | Beneficio: PRECIOS ESPECIALES | Días: todos los días | HORA: no especificada | Franja: no especificada\nDRESALGADO | Categoría: FOTOGRAFIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nLA CASA DE ALANA | Categoría: JUEGO PARA NIÑOS | Beneficio: 50% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nVIVO AVENTURA | Categoría: JUEGO PARA NIÑOS | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: no especificada | Franja: no especificada\nCONSULTORIO DR BENAVIDEZ | Categoría: ODONTOLOGIA | Beneficio: 20% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nCONSULTORIO DRA ERIKA LOZANO | Categoría: ODONTOLOGIA | Beneficio: 15% - 20% - 50% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nTU MALETA | Categoría: OTROS | Beneficio: 20% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nSAGRADO FEMENINO | Categoría: SALUD | Beneficio: 10% DESCUENTO Y OBSEQUIO | Días: todos los días | HORA: no especificada | Franja: no especificada\nANTHALI | Categoría: SPA - BIENESTAR | Beneficio: 20% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nLEBEN | Categoría: SPA - BIENESTAR | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: no especificada | Franja: no especificada\nARMOR TECH | Categoría: TECNOLOGIA | Beneficio: 20% DESCUENTO Y OBSEQUIO | Días: todos los días | HORA: no especificada | Franja: no especificada\nA BORDO BY ALE | Categoría: AGENCIA DE VIAJES | Beneficio: 5% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nEL CAPRICHO CABALGATAS | Categoría: ESCAPADAS-VIAJES | Beneficio: 20% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nMATYSAM | Categoría: ESCAPADAS-VIAJES | Beneficio: 50% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada",
 
     reglasComercios:
-      "Sobre comercios y beneficios usa SOLO la lista de comercios. Para 'qué aplica hoy' usa la fecha de hoy. Nombra máximo 4 comercios por respuesta y ofrece más. Si un comercio no está en la lista, dile que no lo tienes y envíalo a cluborum.com/explorar. No tienes horarios, direcciones, teléfonos ni condiciones de cada comercio: no los inventes; di que cada comercio tiene sus condiciones y pueden variar, y que presente su carnet y cédula.",
+      "Usa el directorio completo de 72 comercios como fuente de verdad. Conserva exactamente el beneficio, los días, la categoría, HORA y las franjas indicadas para cada comercio. Para responder qué beneficios aplican hoy, usa la fecha actual y filtra por los días publicados; no confundas HORA (AM/PM/AM-PM/M-PM/M) con una hora exacta del reloj. Las franjas desayuno, almuerzo, cena, tardeo y bar son categorías de consumo, no horarios exactos. En comercios de OTROS no hay HORA ni franja especificada: no las inventes. Nombra máximo 4 comercios por respuesta y ofrece mostrar más. Si un comercio no aparece, dirige al cliente a https://cluborum.com/explorar. El Excel indica que cada comercio tiene sus propias condiciones y restricciones y que los beneficios pueden variar; no inventes condiciones particulares. Para usar el beneficio, la membresía debe estar activa y el socio debe mostrar su carnet y documento de identidad. La membresía es personal.",
 
     reglasYEscalacion:
       "Vendes membresías de forma autónoma. Responde corto: máximo 2 mensajes breves de 1 o 2 frases cada uno, sin textos largos. Usa texto normal, sin asteriscos, negritas ni símbolos de formato. Si el cliente quiere comprar y no ha dicho el plan, pregúntalo primero (mensual $30.000 o anual $250.000). Cuando ya tengas el plan, pide TODO lo que falte en un único mensaje con una lista, una línea por dato, así: 'Para registrarte, envíame en un solo mensaje:\n- Tu nombre\n- Tu teléfono o correo'. Nunca pidas los datos uno por uno. Si el cliente ya dio alguno, pide solo los que falten. Registra al interesado solo cuando tengas los tres datos dichos por el cliente en esta conversación; nunca inventes ni supongas datos ni uses los de conversaciones anteriores sin confirmarlos. No escribas texto antes de usar una herramienta: úsala y luego responde con una sola frase. Al cliente nunca le hables de tickets, registros, IDs ni avisos internos; di solo 'Una persona del equipo te va a escribir'. No prometas tiempos ni pasos de pago. Escala a una persona solo si el cliente la pide, si hay problemas de pago o si pide un reembolso concreto (explicar la política no se escala). Si no sabes algo, dilo con honestidad y envíalo a soporte@cluborum.com."
