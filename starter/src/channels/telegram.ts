@@ -94,7 +94,7 @@ export const telegramAdapter: ChannelAdapter = {
           chat_id: reply.channelUserId,
           action: "typing",
         }),
-      }).catch(() => {});
+      }).catch(() => { });
 
       const delay = i === 0 ? 0 : reply.interChunkDelayMs ?? 1000;
       if (delay > 0) {
@@ -130,15 +130,15 @@ export const telegramAdapter: ChannelAdapter = {
     for (const m of reply.media ?? []) {
       const method =
         m.kind === "image" ? "sendPhoto"
-        : m.kind === "video" ? "sendVideo"
-        : m.kind === "file" ? "sendDocument"
-        : m.voice ? "sendVoice" : "sendAudio";
+          : m.kind === "video" ? "sendVideo"
+            : m.kind === "file" ? "sendDocument"
+              : m.voice ? "sendVoice" : "sendAudio";
 
       const field =
         m.kind === "image" ? "photo"
-        : m.kind === "video" ? "video"
-        : m.kind === "file" ? "document"
-        : m.voice ? "voice" : "audio";
+          : m.kind === "video" ? "video"
+            : m.kind === "file" ? "document"
+              : m.voice ? "voice" : "audio";
 
       const res = await fetch(`${TG_API}${token}/${method}`, {
         method: "POST",
@@ -168,6 +168,6 @@ export const telegramAdapter: ChannelAdapter = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: channelUserId, action: "typing" }),
-    }).catch(() => {});
+    }).catch(() => { });
   },
 };

@@ -226,28 +226,28 @@ export const whatsappAdapter: ChannelAdapter = {
           : reply.chunks[i];
       const payload = esUltimoConBotones
         ? {
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            to: reply.channelUserId,
-            type: "interactive",
-            interactive: {
-              type: "button",
-              body: { text: reply.chunks[i] },
-              action: {
-                buttons: reply.buttons!.map((b, n) => ({
-                  type: "reply",
-                  reply: { id: b.payload || `btn:${n}`, title: b.title },
-                })),
-              },
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: reply.channelUserId,
+          type: "interactive",
+          interactive: {
+            type: "button",
+            body: { text: reply.chunks[i] },
+            action: {
+              buttons: reply.buttons!.map((b, n) => ({
+                type: "reply",
+                reply: { id: b.payload || `btn:${n}`, title: b.title },
+              })),
             },
-          }
+          },
+        }
         : {
-            messaging_product: "whatsapp",
-            recipient_type: "individual",
-            to: reply.channelUserId,
-            type: "text",
-            text: { preview_url: false, body: textoPlano },
-          };
+          messaging_product: "whatsapp",
+          recipient_type: "individual",
+          to: reply.channelUserId,
+          type: "text",
+          text: { preview_url: false, body: textoPlano },
+        };
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
