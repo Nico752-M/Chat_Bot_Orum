@@ -307,7 +307,7 @@ export async function resolveAgentConfig(
   // existe; si no, lo añadimos al final para garantizar que el agente lo reciba.
   const promptWithBusinessContext = (prompt: string, context: string): string => {
     const block = `<business_context>\n${context}\n</business_context>`;
-    const businessContextTag = /<business_context>[\\s\\S]*?<\\/business_context>/i;
+    const businessContextTag = /<business_context>[\s\S]*?<\/business_context>/i;
     return businessContextTag.test(prompt)
       ? prompt.replace(businessContextTag, block)
       : `${prompt}\n\n${block}`;
