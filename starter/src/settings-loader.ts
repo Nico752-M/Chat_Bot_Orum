@@ -163,7 +163,17 @@ export async function resolveAgentConfig(
   // ":boost" manda sobre TODO (canal y global). Un click para enfocar el bot
   // en un evento (ej. día de la masterclass) y otro para revertir.
   const systemPromptOverride = resolvePromptOverride(settings, channel);
-  const businessContextBase = get(SETTING_KEYS.businessContext) ?? renderBusinessContext();
+  // La configuración local del proyecto es la base oficial del negocio.
+  // El contexto guardado en D1 se conserva como información adicional, pero
+  // nunca puede reemplazar ni ocultar los datos incluidos en el código.
+  const localBusinessContext = renderBusinessContext();
+  const storedBusinessContext = get(SETTING_KEYS.businessContext);
+  const businessContextBase = [
+    localBusinessContext,
+    storedBusinessContext && storedBusinessContext !== localBusinessContext
+      ? `Información adicional guardada en el panel:\n${storedBusinessContext}`
+      : "",
+  ].filter(Boolean).join("\n\n");
   // Horario estructurado (Forja Inbox móvil, setting `business_hours`): se
   // AGREGA al final del texto existente, nunca lo reemplaza (regla: no
   // destruir config del dueño) — la línea agregada se anuncia como fuente de
@@ -292,9 +302,23 @@ export async function resolveAgentConfig(
   const galeriaAssets =
     isPro(env) && get(SETTING_KEYS.galeriaEnabled) === "1" ? listMediaAssets(settings) : [];
 
-  const systemPrompt =
-    systemPromptOverride ??
-    systemPromptFromEnv(env, enabledToolNames, businessContext, niche.playbook || undefined, {
+  // Un prompt manual puede personalizar la personalidad, pero no debe borrar
+  // la información real del negocio. Reemplazamos su bloque de contexto si ya
+  // existe; si no, lo añadimos al final para garantizar que el agente lo reciba.
+  const promptWithBusinessContext = (prompt: string, context: string): string => {
+    const block = `<business_context>\n${context}\n</business_context>`;
+    const businessContextTag = /<business_context>[\\s\\S]*?<\\/business_context>/i;
+    return businessContextTag.test(prompt)
+      ? prompt.replace(businessContextTag, block)
+      : `${prompt}\n\n${block}`;
+  };
+
+  const generatedSystemPrompt = systemPromptFromEnv(
+    env,
+    enabledToolNames,
+    businessContext,
+    niche.playbook || undefined,
+    {
       tone,
       brandVoice,
       customInstructions,
@@ -306,7 +330,11 @@ export async function resolveAgentConfig(
       currency,
       buttonsEnabled,
       galeriaAssets,
-    });
+    },
+  );
+  const systemPrompt = systemPromptOverride
+    ? promptWithBusinessContext(systemPromptOverride, businessContext)
+    : generatedSystemPrompt;
 
   const bufferSecondsRaw = get(SETTING_KEYS.bufferSeconds);
   const bufferMs =
