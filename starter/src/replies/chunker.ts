@@ -71,6 +71,20 @@ export function dedupeRepeatedSentences(text: string): string {
   });
 }
 
+/**
+ * WhatsApp muestra *texto* en negrita y los asteriscos sueltos se ven como
+ * ruido. Quita **negritas**, *cursivas* y asteriscos sueltos (deja el texto).
+ */
+export function stripAsteriscos(text: string): string {
+  return withUrlsMasked(text, (t) =>
+    t
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/\*([^*\n]+)\*/g, "$1")
+      .replace(/^[ \t]*\*[ \t]+/gm, "")
+      .replace(/\*/g, ""),
+  );
+}
+
 export function chunkReply(text: string, maxChunks: number = DEFAULT_MAX_CHUNKS): string[] {
   const cap = Math.max(1, Math.floor(maxChunks));
   const trimmed = dedupeRepeatedSentences(fixStuckSentences(text.trim()));
@@ -85,7 +99,7 @@ export function chunkReply(text: string, maxChunks: number = DEFAULT_MAX_CHUNKS)
   if (paras.length > cap) {
     // Keep the first cap-1 paragraphs, merge the tail into the last chunk
     const head = paras.slice(0, cap - 1);
-    const tail = paras.slice(cap - 1).join(" ");
+    const tail = paras.slice(cap - 1).join("\n\n");
     return [...head, tail];
   }
 

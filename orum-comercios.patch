@@ -1,0 +1,391 @@
+From e568372c1c801e2318073b0d2a1e5e9bd41b943c Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 30 Nov 2026 15:34:15 +0000
+Subject: [PATCH] Consulta determinista de comercios (tool consultarComercios),
+ chunker sin aplastar categorias y filtro de asteriscos
+
+---
+ starter/member/comercios.ts           | 197 ++++++++++++++++++++++++++
+ starter/member/config.local.ts        |   6 +-
+ starter/member/tools.local.ts         |  20 +++
+ starter/src/agent.ts                  |   4 +-
+ starter/src/replies/chunker.ts        |  16 ++-
+ starter/test/member-comercios.test.ts |  44 ++++++
+ 6 files changed, 281 insertions(+), 6 deletions(-)
+ create mode 100644 starter/member/comercios.ts
+ create mode 100644 starter/test/member-comercios.test.ts
+
+diff --git a/starter/member/comercios.ts b/starter/member/comercios.ts
+new file mode 100644
+index 0000000..da3bcd7
+--- /dev/null
++++ b/starter/member/comercios.ts
+@@ -0,0 +1,197 @@
++// member/comercios.ts — consulta determinista del directorio de comercios ORUM.
++//
++// La fuente de verdad sigue siendo `businessConfig.customFields.comercios`
++// (member/config.local.ts). Aquí solo se LEE ese texto, se filtra por código y se
++// arma la lista en texto plano. Así el modelo ya no tiene que filtrar 72
++// registros ni formatearlos: copia el resultado.
++
++import { businessConfig } from "./config.local";
++
++export interface Comercio {
++  nombre: string; // tal como está en el directorio (MAYÚSCULAS)
++  categoria: string; // tal como está en el directorio
++  beneficio: string; // tal como está en el directorio
++  dias: string; // texto original de la columna Días
++}
++
++export type TipoBeneficio = "descuentos" | "2x1" | "obsequios" | "precios_especiales" | "todos";
++
++const DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"] as const;
++
++const norm = (s: string): string =>
++  s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
++
++/** Lee los registros "NOMBRE | Categoría: X | Beneficio: Y | Días: Z | ..." */
++export function parseDirectorio(texto: string): Comercio[] {
++  const out: Comercio[] = [];
++  for (const linea of texto.split("\n")) {
++    if (!linea.includes("| Categoría:") || !linea.includes("| Beneficio:")) continue;
++    const partes = linea.split("|").map((p) => p.trim());
++    const get = (label: string): string =>
++      partes.find((p) => p.startsWith(`${label}:`))?.slice(label.length + 1).trim() ?? "";
++    out.push({
++      nombre: partes[0],
++      categoria: get("Categoría"),
++      beneficio: get("Beneficio"),
++      dias: get("Días"),
++    });
++  }
++  return out;
++}
++
++export function directorioOrum(): Comercio[] {
++  return parseDirectorio(businessConfig.customFields.comercios ?? "");
++}
++
++// ── Formato de salida ───────────────────────────────────────────────────────
++
++const ETIQUETA_CATEGORIA: Record<string, string> = {
++  GASTRONOMIA: "RESTAURANTES Y COMIDA",
++  HELADERIA: "HELADERÍAS",
++  GALLETERIA: "GALLETERÍAS",
++  BAR: "BARES",
++  ALIMENTOS: "ALIMENTOS",
++  "ALQUILER AUTOS": "ALQUILER DE AUTOS",
++  "ASESORIA IMAGEN": "ASESORÍA DE IMAGEN",
++  BELLEZA: "BELLEZA",
++  BOUTIQUE: "BOUTIQUES",
++  "CUIDADO CAPILAR": "CUIDADO CAPILAR",
++  DEPORTE: "DEPORTE",
++  FOTOGRAFIA: "FOTOGRAFÍA",
++  "JUEGO PARA NIÑOS": "JUEGOS PARA NIÑOS",
++  ODONTOLOGIA: "ODONTOLOGÍA",
++  OTROS: "OTROS",
++  SALUD: "SALUD",
++  "SPA - BIENESTAR": "SPA Y BIENESTAR",
++  TECNOLOGIA: "TECNOLOGÍA",
++  "AGENCIA DE VIAJES": "AGENCIA DE VIAJES",
++  "ESCAPADAS-VIAJES": "ESCAPADAS Y VIAJES",
++};
++
++const MAYUSCULAS = new Set(["JDR"]);
++const MINUSCULAS = new Set(["by", "de", "y"]);
++
++export function nombreLegible(nombre: string): string {
++  return nombre
++    .split(/\s+/)
++    .map((w) => {
++      if (MAYUSCULAS.has(w)) return w;
++      const l = w.toLowerCase();
++      if (MINUSCULAS.has(l)) return l;
++      return l.charAt(0).toUpperCase() + l.slice(1);
++    })
++    .join(" ");
++}
++
++export function beneficioLegible(beneficio: string): string {
++  // Se deja en minúscula: va después de "Nombre:" (ej. "10% de descuento o upgrade gratis").
++  return beneficio.toLowerCase().replace(/%\s+descuento/g, "% de descuento");
++}
++
++export function etiquetaCategoria(categoria: string): string {
++  return ETIQUETA_CATEGORIA[categoria] ?? categoria;
++}
++
++// ── Filtros ─────────────────────────────────────────────────────────────────
++
++export function coincideTipo(c: Comercio, tipo: TipoBeneficio): boolean {
++  const b = c.beneficio.toUpperCase();
++  switch (tipo) {
++    case "descuentos":
++      return b.includes("DESCUENTO");
++    case "2x1":
++      return b.includes("2X1");
++    case "obsequios":
++      return b.includes("OBSEQUIO") || b.includes("GRATIS");
++    case "precios_especiales":
++      return b.includes("PRECIO");
++    default:
++      return true;
++  }
++}
++
++/** Días de la semana (sin tildes) en los que aplica el registro. */
++export function diasDelRegistro(texto: string): string[] {
++  const t = norm(texto);
++  if (t.includes("todos los dias")) return [...DIAS];
++  const rango = t.match(/(lunes|martes|miercoles|jueves|viernes|sabado|domingo) a (lunes|martes|miercoles|jueves|viernes|sabado|domingo)/);
++  if (rango) {
++    const i = DIAS.indexOf(rango[1] as (typeof DIAS)[number]);
++    const j = DIAS.indexOf(rango[2] as (typeof DIAS)[number]);
++    return DIAS.slice(i, j + 1);
++  }
++  return DIAS.filter((d) => t.includes(d));
++}
++
++/** "hoy" se resuelve en la zona horaria del negocio (America/Bogota). */
++export function resolverDia(dia: string, ahora: Date = new Date()): string | null {
++  const d = norm(dia);
++  if (d === "hoy") {
++    const nombre = new Intl.DateTimeFormat("es-CO", { weekday: "long", timeZone: "America/Bogota" }).format(ahora);
++    return norm(nombre);
++  }
++  return (DIAS as readonly string[]).includes(d) ? d : null;
++}
++
++export interface FiltroComercios {
++  tipo?: TipoBeneficio;
++  categoria?: string;
++  nombre?: string;
++  dia?: string;
++  incluirDias?: boolean;
++}
++
++const ALIAS_CATEGORIA: Record<string, string> = {
++  restaurantes: "GASTRONOMIA",
++  restaurante: "GASTRONOMIA",
++  comida: "GASTRONOMIA",
++  gastronomia: "GASTRONOMIA",
++  bares: "BAR",
++  heladerias: "HELADERIA",
++  viajes: "VIAJES",
++  spa: "SPA",
++};
++
++export function filtrarComercios(lista: Comercio[], f: FiltroComercios, ahora: Date = new Date()): Comercio[] {
++  const tipo = f.tipo ?? "todos";
++  const dia = f.dia ? resolverDia(f.dia, ahora) : null;
++  const cat = f.categoria ? norm(f.categoria) : "";
++  const catKey = ALIAS_CATEGORIA[cat] ?? cat.toUpperCase();
++  const nombre = f.nombre ? norm(f.nombre) : "";
++  return lista.filter((c) => {
++    if (!coincideTipo(c, tipo)) return false;
++    if (cat && !norm(c.categoria).includes(norm(catKey)) && !norm(etiquetaCategoria(c.categoria)).includes(cat)) return false;
++    if (nombre && !norm(c.nombre).includes(nombre)) return false;
++    if (dia && !diasDelRegistro(c.dias).includes(dia)) return false;
++    return true;
++  });
++}
++
++/** Lista en texto plano: categoría en una línea, un comercio por línea, sin Markdown. */
++export function formatearLista(lista: Comercio[], incluirDias = false): string {
++  const grupos = new Map<string, Comercio[]>();
++  for (const c of lista) {
++    const g = grupos.get(c.categoria) ?? [];
++    g.push(c);
++    grupos.set(c.categoria, g);
++  }
++  const bloques: string[] = [];
++  for (const [cat, items] of grupos) {
++    const lineas = items.map((c) => {
++      const base = `${nombreLegible(c.nombre)}: ${beneficioLegible(c.beneficio)}`;
++      return incluirDias ? `${base} (${c.dias})` : base;
++    });
++    bloques.push(`${etiquetaCategoria(cat)}\n\n${lineas.join("\n")}`);
++  }
++  return bloques.join("\n\n");
++}
++
++/** Punto de entrada de la tool: devuelve el texto final o un aviso de "sin resultados". */
++export function consultarComercios(f: FiltroComercios, ahora: Date = new Date()): string {
++  const todos = directorioOrum();
++  const hallados = filtrarComercios(todos, f, ahora);
++  if (!hallados.length) {
++    return "SIN RESULTADOS: ningún comercio del directorio coincide con esa consulta. Dilo con claridad y ofrece https://cluborum.com/explorar.";
++  }
++  return formatearLista(hallados, f.incluirDias ?? Boolean(f.dia));
++}
+diff --git a/starter/member/config.local.ts b/starter/member/config.local.ts
+index 2c86592..6c81c60 100644
+--- a/starter/member/config.local.ts
++++ b/starter/member/config.local.ts
+@@ -37,7 +37,7 @@ export const businessConfig = {
+       "Membresías mensuales y anuales que permiten acceder a beneficios en comercios aliados como restaurantes, bares, spas, viajes y otros establecimientos. Ambas incluyen tarjeta física y carnet digital. Los beneficios se habilitan cuando la membresía queda activa después del proceso de pago y activación.",
+ 
+     tono:
+-      "Muy amable, cálido y cercano, como una asesora que conversa con gusto. Usar palabras sencillas y cotidianas, sin términos técnicos ni lenguaje corporativo. Tratar al cliente de 'tú'. Respuestas cortas, de 2 a 4 frases, explicando con ejemplos simples. Mostrar entusiasmo y ofrecer ayuda al final. Puede usar un emoji ocasional, máximo uno por mensaje.",
++      "Muy amable, cálido y cercano, como una asesora que conversa con gusto. Usar palabras sencillas y cotidianas, sin términos técnicos ni lenguaje corporativo. Tratar al cliente de 'tú'. Respuestas cortas, de 2 a 4 frases, explicando con ejemplos simples; la única excepción son las listas de comercios y beneficios, que se entregan completas. Mostrar entusiasmo y ofrecer ayuda al final. Puede usar un emoji ocasional, máximo uno por mensaje.",
+ 
+     sitioWebYRedes:
+       "Página web: https://cluborum.com. Directorio de comercios aliados: https://cluborum.com/explorar. Soporte: soporte@cluborum.com. WhatsApp: +57 310 510 8191. Instagram y Facebook: cluborum.co.",
+@@ -49,10 +49,10 @@ export const businessConfig = {
+       "DIRECTORIO COMPLETO DE COMERCIOS ALIADOS (72 registros).\nCada registro conserva el nombre, la categoría y el beneficio de la hoja BENEFICIOS COMERCIOS, junto con los días de disponibilidad y los campos HORA/franjas de las hojas GASTRONOMIA y OTROS.\nIMPORTANTE: HORA se conserva literalmente como aparece en el Excel (AM, PM, AM-PM, M-PM o M). No significa una hora exacta del reloj y no debes inventar horas de apertura o cierre. En OTROS el Excel no especifica HORA ni franja de consumo.\nBENDITO BRUNCH | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO O BEBIDA GRATIS | Días: lunes, martes, miércoles, jueves, viernes y sábado | HORA: AM | Franja: desayuno, tardeo\nCORAJE | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: martes, miércoles, sábado y domingo | HORA: AM-PM | Franja: desayuno, cena, tardeo\nCAFÉ REAL | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: desayuno, tardeo\nCAFÉ SANTA MARIA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: tardeo\nCASA BLANCA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: desayuno, almuerzo, cena, tardeo\nDULCES MOMENTOS | Categoría: GASTRONOMIA | Beneficio: 2X1 EN BEBIDAS A BASE DE CAFÉ | Días: martes y miércoles | HORA: AM-PM | Franja: tardeo\nKOKO Y MENTA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: tardeo\nLA BARRA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: M-PM | Franja: almuerzo, cena\nLA FRIDA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: AM-PM | Franja: desayuno, tardeo\nLA FRITANGUERIA | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: AM-PM | Franja: desayuno, almuerzo, cena\nOHANA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: M-PM | Franja: almuerzo, cena\nYERBABUENA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes, martes y miércoles | HORA: M-PM | Franja: almuerzo, cena\nLA ANFITRIONA | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: M | Franja: almuerzo\nPECADO | Categoría: HELADERIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: tardeo\nSMACH | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nSPICY TACOS | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nSTEAK HOUSE | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nTARTARO | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nTHE BANG | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: cena\nTHE PIZZA COMPANY | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nWINGS LAB | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nLA BARCA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO Y 2X1 EN BEBIDAS | Días: martes a domingo | HORA: PM | Franja: cena\nOLIVA GARDEN | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO Y 2X1 EN BEBIDAS | Días: martes a domingo | HORA: PM | Franja: cena\nCALIBRE 40 40 | Categoría: BAR | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: PM | Franja: tardeo, bar\nDONDE PIPE | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nGREECO | Categoría: HELADERIA | Beneficio: 10% DESCUENTO O UPGRADE GRATIS | Días: todos los días | HORA: PM | Franja: tardeo\nHAWAII | Categoría: HELADERIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: tardeo\nHUNGER | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nFUN BAKERY | Categoría: GALLETERIA | Beneficio: 10% DESCUENTO O PRECIO ESPECIAL | Días: todos los días | HORA: PM | Franja: tardeo\nJUGGERS | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: cena\nJUGOSOS | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: tardeo\nKAPRICHO | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena, tardeo\nLA PERRERIA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nLA PROVOLETA | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO | Días: lunes, martes y miércoles | HORA: PM | Franja: cena\nLAKE PARK | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: martes y miércoles | HORA: PM | Franja: cena\nMAGIC CAKES | Categoría: GASTRONOMIA | Beneficio: 2X1 EN BEBIDAS A BASE DE CAFÉ | Días: martes y miércoles | HORA: PM | Franja: tardeo\nMUNDO ALITAS | Categoría: GASTRONOMIA | Beneficio: 10% DESCUENTO, 2X1 EN BEBIDAS Y PRECIO ESPECIAL | Días: lunes, martes, miércoles, sábado y domingo | HORA: PM | Franja: cena\nMYSTICA | Categoría: GASTRONOMIA | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nABSURDO | Categoría: BAR | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: tardeo, bar\nARTESANA | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nBARANGUS | Categoría: GASTRONOMIA | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: PM | Franja: cena\nBARRA CALIBRE 40 | Categoría: BAR | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: PM | Franja: tardeo, bar\nCHICKENZ | Categoría: GASTRONOMIA | Beneficio: 20% DESCUENTO | Días: lunes a jueves | HORA: PM | Franja: cena\nBIEN ESTAR ALIMENTOS | Categoría: ALIMENTOS | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nCASTA LACTEOS | Categoría: ALIMENTOS | Beneficio: 20% DESCUENTO | Días: lunes a sábado | HORA: no especificada | Franja: no especificada\nMACHE | Categoría: ALIMENTOS | Beneficio: 15% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nJDR AUTOS | Categoría: ALQUILER AUTOS | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nCATALINA COMMONT | Categoría: ASESORIA IMAGEN | Beneficio: 10% - 15% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nISABELLA MENDOZA CUIDADO CAPILAR | Categoría: BELLEZA | Beneficio: 15% DESCUENTO | Días: lunes y miércoles | HORA: no especificada | Franja: no especificada\nLASH ROOM | Categoría: BELLEZA | Beneficio: 15% DESCUENTO | Días: lunes a sábado | HORA: no especificada | Franja: no especificada\nLUXURY NAILS | Categoría: BELLEZA | Beneficio: 20% DESCUENTO | Días: lunes y miércoles | HORA: no especificada | Franja: no especificada\nSOLO CEJAS | Categoría: BELLEZA | Beneficio: 10% DESCUENTO | Días: lunes, martes y miércoles | HORA: no especificada | Franja: no especificada\nTONY NAILS | Categoría: BELLEZA | Beneficio: 15% DESCUENTO | Días: lunes | HORA: no especificada | Franja: no especificada\nVANIDOSAS | Categoría: BELLEZA | Beneficio: 20% DESCUENTO | Días: lunes | HORA: no especificada | Franja: no especificada\nCOQUETTE STORE | Categoría: BOUTIQUE | Beneficio: 10% DESCUENTO | Días: viernes | HORA: no especificada | Franja: no especificada\nWOMAN | Categoría: BOUTIQUE | Beneficio: 10% DESCUENTO | Días: lunes y miércoles | HORA: no especificada | Franja: no especificada\nMADRE TIERRA | Categoría: CUIDADO CAPILAR | Beneficio: 20% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nFARFALA SPORT | Categoría: DEPORTE | Beneficio: PRECIOS ESPECIALES | Días: todos los días | HORA: no especificada | Franja: no especificada\nJUAN CABAL FISIOTERAPEUTA | Categoría: DEPORTE | Beneficio: PRECIOS ESPECIALES | Días: todos los días | HORA: no especificada | Franja: no especificada\nDRESALGADO | Categoría: FOTOGRAFIA | Beneficio: 10% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nLA CASA DE ALANA | Categoría: JUEGO PARA NIÑOS | Beneficio: 50% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nVIVO AVENTURA | Categoría: JUEGO PARA NIÑOS | Beneficio: 15% DESCUENTO | Días: lunes a jueves | HORA: no especificada | Franja: no especificada\nCONSULTORIO DR BENAVIDEZ | Categoría: ODONTOLOGIA | Beneficio: 20% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nCONSULTORIO DRA ERIKA LOZANO | Categoría: ODONTOLOGIA | Beneficio: 15% - 20% - 50% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nTU MALETA | Categoría: OTROS | Beneficio: 20% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nSAGRADO FEMENINO | Categoría: SALUD | Beneficio: 10% DESCUENTO Y OBSEQUIO | Días: todos los días | HORA: no especificada | Franja: no especificada\nANTHALI | Categoría: SPA - BIENESTAR | Beneficio: 20% DESCUENTO | Días: lunes a viernes | HORA: no especificada | Franja: no especificada\nLEBEN | Categoría: SPA - BIENESTAR | Beneficio: OBSEQUIO POR TU COMPRA | Días: todos los días | HORA: no especificada | Franja: no especificada\nARMOR TECH | Categoría: TECNOLOGIA | Beneficio: 20% DESCUENTO Y OBSEQUIO | Días: todos los días | HORA: no especificada | Franja: no especificada\nA BORDO BY ALE | Categoría: AGENCIA DE VIAJES | Beneficio: 5% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nEL CAPRICHO CABALGATAS | Categoría: ESCAPADAS-VIAJES | Beneficio: 20% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada\nMATYSAM | Categoría: ESCAPADAS-VIAJES | Beneficio: 50% DESCUENTO | Días: todos los días | HORA: no especificada | Franja: no especificada",
+ 
+     reglasComercios:
+-      "El directorio completo de 72 comercios incluido en este contexto es la fuente de verdad. Debes consultar y filtrar sus registros para responder preguntas sobre comercios y beneficios; nunca respondas de forma genérica si los datos permiten dar nombres concretos. Si preguntan cuáles tienen descuentos, incluye solamente los comercios cuyo beneficio registrado indique un porcentaje o la expresión DESCUENTO. No incluyas obsequios, regalos ni beneficios 2X1 en la lista de descuentos; si son relevantes, menciónalos aparte como otro tipo de beneficio. Si preguntan por beneficios en general, puedes incluir descuentos, 2X1, bebidas gratis y obsequios, pero identifica cada beneficio tal como está registrado. Copia exactamente el nombre del comercio y su beneficio; jamás inventes porcentajes, redondees, combines beneficios ni atribuyas a un comercio el beneficio de otro. Verifica cada nombre y beneficio en el directorio antes de responder. Si preguntan por un día concreto o por hoy, filtra los comercios según los días indicados y la fecha actual. Conserva exactamente la categoría, los días, HORA y franjas de cada registro. HORA (AM/PM/AM-PM/M-PM/M) no es una hora exacta del reloj; desayuno, almuerzo, cena, tardeo y bar son franjas o categorías de consumo, no horarios exactos. En comercios de OTROS no hay HORA ni franja especificada: no las inventes. FORMATO DE LISTA OBLIGATORIO: organiza los resultados por categoría. Escribe el nombre de la categoría en una línea independiente y debajo coloca cada comercio en su propia línea con este formato: Nombre del comercio: beneficio exacto. No agrupes varios comercios en un mismo párrafo ni los separes con comas. No uses asteriscos ni Markdown. No uses viñetas ni numeración; la separación por líneas y los nombres de categoría ya forman la lista. Cuando existan muchos resultados, entrégalos en bloques consecutivos y continúa en el siguiente mensaje sin pedir permiso, hasta terminar todos los comercios que coincidan con la pregunta. No omitas resultados para acortar la respuesta. No sustituyas la lista por un enlace al directorio: ofrece https://cluborum.com/explorar solo al final como información adicional. Si el comercio no aparece en los 72 registros, dilo claramente. No inventes condiciones particulares; cada comercio puede tener condiciones y restricciones propias. Para usar un beneficio, la membresía debe estar activa y el socio debe mostrar su carnet y documento de identidad. La membresía es personal.",
++      "Para CUALQUIER pregunta sobre comercios, descuentos, 2x1, obsequios, categorías o días, llama SIEMPRE la herramienta consultarComercios y copia su resultado TAL CUAL, completo, sin resumirlo ni reordenarlo y sin asteriscos; antes de la lista puedes escribir una frase corta y después de la lista puedes ofrecer https://cluborum.com/explorar. El directorio completo de 72 comercios incluido en este contexto es la fuente de verdad. Debes consultar y filtrar sus registros para responder preguntas sobre comercios y beneficios; nunca respondas de forma genérica si los datos permiten dar nombres concretos. Si preguntan cuáles tienen descuentos, incluye solamente los comercios cuyo beneficio registrado indique un porcentaje o la expresión DESCUENTO. No incluyas obsequios, regalos ni beneficios 2X1 en la lista de descuentos; si son relevantes, menciónalos aparte como otro tipo de beneficio. Si preguntan por beneficios en general, puedes incluir descuentos, 2X1, bebidas gratis y obsequios, pero identifica cada beneficio tal como está registrado. Copia exactamente el nombre del comercio y su beneficio; jamás inventes porcentajes, redondees, combines beneficios ni atribuyas a un comercio el beneficio de otro. Verifica cada nombre y beneficio en el directorio antes de responder. Si preguntan por un día concreto o por hoy, filtra los comercios según los días indicados y la fecha actual. Conserva exactamente la categoría, los días, HORA y franjas de cada registro. HORA (AM/PM/AM-PM/M-PM/M) no es una hora exacta del reloj; desayuno, almuerzo, cena, tardeo y bar son franjas o categorías de consumo, no horarios exactos. En comercios de OTROS no hay HORA ni franja especificada: no las inventes. FORMATO DE LISTA OBLIGATORIO: organiza los resultados por categoría. Escribe el nombre de la categoría en una línea independiente y debajo coloca cada comercio en su propia línea con este formato: Nombre del comercio: beneficio exacto. No agrupes varios comercios en un mismo párrafo ni los separes con comas. No uses asteriscos ni Markdown. No uses viñetas ni numeración; la separación por líneas y los nombres de categoría ya forman la lista. Cuando existan muchos resultados, entrégalos en bloques consecutivos y continúa en el siguiente mensaje sin pedir permiso, hasta terminar todos los comercios que coincidan con la pregunta. No omitas resultados para acortar la respuesta. No sustituyas la lista por un enlace al directorio: ofrece https://cluborum.com/explorar solo al final como información adicional. Si el comercio no aparece en los 72 registros, dilo claramente. No inventes condiciones particulares; cada comercio puede tener condiciones y restricciones propias. Para usar un beneficio, la membresía debe estar activa y el socio debe mostrar su carnet y documento de identidad. La membresía es personal.",
+ 
+     reglasYEscalacion:
+-      "Vendes membresías de forma autónoma. Responde de forma breve y natural en consultas generales. FORMATO OBLIGATORIO PARA WHATSAPP: escribe únicamente texto plano. Nunca escribas asteriscos (*) ni dobles asteriscos (**), ni uses Markdown, negritas, cursivas, tablas o emojis. Cuando la persona pregunte por comercios o beneficios, presenta los resultados como una lista legible agrupada por categoría: categoría en una línea y cada comercio en una línea separada con el formato Nombre del comercio: beneficio. No pongas varios comercios en un mismo párrafo separados por comas. No uses asteriscos, viñetas ni numeración; usa saltos de línea. Si hay muchos resultados, continúa en mensajes consecutivos hasta completar todos los resultados que correspondan. No reemplaces la lista con una respuesta genérica ni con el enlace web. Para pedir datos, usa etiquetas en texto plano como Nombre: y Teléfono o correo:, sin listas con guiones. Si el cliente quiere comprar y no ha dicho el plan, pregúntalo primero (mensual $30.000 o anual $250.000). Cuando ya tengas el plan, pide todos los datos que falten en un único mensaje. Si el cliente ya dio alguno, pide solo los que falten. Registra al interesado solo cuando tengas los tres datos requeridos dichos por el cliente en esta conversación; nunca inventes ni supongas datos ni uses los de conversaciones anteriores sin confirmarlos. No escribas texto antes de usar una herramienta: úsala y luego responde con una sola frase. Al cliente nunca le hables de tickets, registros, IDs ni avisos internos; di solo Una persona del equipo te va a escribir. No prometas tiempos ni pasos de pago. Escala a una persona solo si el cliente la pide, si hay problemas de pago o si pide un reembolso concreto; explicar la política no requiere escalar. Si no sabes algo, dilo con honestidad y envíalo a soporte@cluborum.com.",
++      "Vendes membresías de forma autónoma. Responde de forma breve y natural en consultas generales. FORMATO OBLIGATORIO PARA WHATSAPP: escribe únicamente texto plano. Nunca escribas asteriscos (*) ni dobles asteriscos (**), ni uses Markdown, negritas, cursivas, tablas o emojis. Cuando la persona pregunte por comercios o beneficios, presenta los resultados como una lista legible agrupada por categoría: categoría en una línea y cada comercio en una línea separada con el formato Nombre del comercio: beneficio. No pongas varios comercios en un mismo párrafo separados por comas. No uses asteriscos, viñetas ni numeración; usa saltos de línea. Si hay muchos resultados, continúa en mensajes consecutivos hasta completar todos los resultados que correspondan. No reemplaces la lista con una respuesta genérica ni con el enlace web. Para pedir datos, usa etiquetas en texto plano como Nombre: y Teléfono o correo:, sin listas con guiones. Si el cliente quiere comprar y no ha dicho el plan, pregúntalo primero (mensual $30.000 o anual $250.000). Cuando ya tengas el plan, pide todos los datos que falten en un único mensaje. Si el cliente ya dio alguno, pide solo los que falten. Registra al interesado solo cuando tengas los tres datos requeridos dichos por el cliente en esta conversación; nunca inventes ni supongas datos ni uses los de conversaciones anteriores sin confirmarlos. Al registrar un interesado no escribas texto antes de usar la herramienta: úsala y luego responde con una sola frase. Esta regla no aplica a consultarComercios. Al cliente nunca le hables de tickets, registros, IDs ni avisos internos; di solo Una persona del equipo te va a escribir. No prometas tiempos ni pasos de pago. Escala a una persona solo si el cliente la pide, si hay problemas de pago o si pide un reembolso concreto; explicar la política no requiere escalar. Si no sabes algo, dilo con honestidad y envíalo a soporte@cluborum.com.",
+   } as Record<string, string>,
+ };
+ 
+diff --git a/starter/member/tools.local.ts b/starter/member/tools.local.ts
+index b84fa8a..b84146c 100644
+--- a/starter/member/tools.local.ts
++++ b/starter/member/tools.local.ts
+@@ -13,11 +13,31 @@
+ //
+ // `ctx.env` = variables/bindings del bot; `ctx.getConversationId()` = la
+ // conversación en curso.
++import { tool } from "ai";
++import { z } from "zod";
+ import type { MemberToolCtx } from "../src/tools/member";
++import { consultarComercios } from "./comercios";
+ 
+ export function memberTools(ctx: MemberToolCtx): Record<string, unknown> {
+   void ctx; // quítalo cuando uses ctx dentro de tus tools
+   return {
++    consultarComercios: tool({
++      description:
++        "Consulta el directorio de comercios aliados de ORUM y devuelve la lista YA FORMATEADA en texto plano, " +
++        "agrupada por categoría. Úsala SIEMPRE que pregunten por comercios, descuentos, 2x1, obsequios, categorías, " +
++        "días o un comercio concreto. Responde copiando el resultado TAL CUAL, completo, sin resumir, sin reordenar " +
++        "y sin agregar asteriscos ni Markdown. Si dice SIN RESULTADOS, díselo al cliente.",
++      inputSchema: z.object({
++        tipo: z
++          .enum(["descuentos", "2x1", "obsequios", "precios_especiales", "todos"])
++          .default("todos")
++          .describe("descuentos = solo porcentaje; todos = cualquier beneficio"),
++        categoria: z.string().optional().describe("ej. restaurantes, belleza, bares, spa, viajes"),
++        nombre: z.string().optional().describe("nombre (o parte) de un comercio concreto"),
++        dia: z.string().optional().describe("lunes..domingo, o 'hoy'"),
++      }),
++      execute: async (args) => consultarComercios(args),
++    }),
+     // Ejemplo — descomenta, agrega los imports de arriba y adáptalo:
+     //
+     // estatusPedido: tool({
+diff --git a/starter/src/agent.ts b/starter/src/agent.ts
+index fda00a5..397f61c 100644
+--- a/starter/src/agent.ts
++++ b/starter/src/agent.ts
+@@ -12,7 +12,7 @@ import { isValidTimezone } from "./businessContext";
+ import { maskTelegramToken, unmaskTelegramToken } from "./telegramFiles";
+ import { buildTools } from "./tools";
+ import { buildMultimodalUserMessage } from "./media/vision";
+-import { chunkReply } from "./replies/chunker";
++import { chunkReply, stripAsteriscos } from "./replies/chunker";
+ import { pickAdapter } from "./replies/sender";
+ import { selectModel } from "./upgrade/modelSelector";
+ import type { Tier } from "./upgrade/modelSelector";
+@@ -1057,7 +1057,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
+     // viven los marcadores ([[botones: …]] y [[media: …]]) — un sendReply
+     // directo aquí los dejaba pasar CRUDOS al cliente (bug real, visto en el
+     // demo de IG con la Galería).
+-    const chunks = chunkReply(assistantText, cfg.maxChunks);
++    const chunks = chunkReply(stripAsteriscos(assistantText), cfg.maxChunks);
+     const channel = this.state.channel as ChannelId;
+     const adapter = pickAdapter(channel);
+     const { sendChunkedReply } = await import("./replies/sender");
+diff --git a/starter/src/replies/chunker.ts b/starter/src/replies/chunker.ts
+index 5bb2232..5506e4d 100644
+--- a/starter/src/replies/chunker.ts
++++ b/starter/src/replies/chunker.ts
+@@ -71,6 +71,20 @@ export function dedupeRepeatedSentences(text: string): string {
+   });
+ }
+ 
++/**
++ * WhatsApp muestra *texto* en negrita y los asteriscos sueltos se ven como
++ * ruido. Quita **negritas**, *cursivas* y asteriscos sueltos (deja el texto).
++ */
++export function stripAsteriscos(text: string): string {
++  return withUrlsMasked(text, (t) =>
++    t
++      .replace(/\*\*([^*]+)\*\*/g, "$1")
++      .replace(/\*([^*\n]+)\*/g, "$1")
++      .replace(/^[ \t]*\*[ \t]+/gm, "")
++      .replace(/\*/g, ""),
++  );
++}
++
+ export function chunkReply(text: string, maxChunks: number = DEFAULT_MAX_CHUNKS): string[] {
+   const cap = Math.max(1, Math.floor(maxChunks));
+   const trimmed = dedupeRepeatedSentences(fixStuckSentences(text.trim()));
+@@ -85,7 +99,7 @@ export function chunkReply(text: string, maxChunks: number = DEFAULT_MAX_CHUNKS)
+   if (paras.length > cap) {
+     // Keep the first cap-1 paragraphs, merge the tail into the last chunk
+     const head = paras.slice(0, cap - 1);
+-    const tail = paras.slice(cap - 1).join(" ");
++    const tail = paras.slice(cap - 1).join("\n\n");
+     return [...head, tail];
+   }
+ 
+diff --git a/starter/test/member-comercios.test.ts b/starter/test/member-comercios.test.ts
+new file mode 100644
+index 0000000..ca10b1f
+--- /dev/null
++++ b/starter/test/member-comercios.test.ts
+@@ -0,0 +1,44 @@
++import { describe, it, expect } from "vitest";
++import { directorioOrum, consultarComercios } from "../member/comercios";
++import { chunkReply, stripAsteriscos } from "../src/replies/chunker";
++
++describe("directorio ORUM", () => {
++  it("lee los 72 registros", () => {
++    expect(directorioOrum()).toHaveLength(72);
++  });
++
++  it("descuentos: texto plano, un comercio por línea, sin asteriscos ni obsequios/2x1 solos", () => {
++    const t = consultarComercios({ tipo: "descuentos" });
++    expect(t).not.toContain("*");
++    expect(t).toContain("RESTAURANTES Y COMIDA\n\nBendito Brunch: 10% de descuento o bebida gratis");
++    expect(t).toContain("La Barra: 20% de descuento");
++    expect(t).not.toContain("Hawaii");
++    expect(t).not.toContain("Dulces Momentos");
++    expect(t).not.toMatch(/,.*,.*,.*,/); // nada de párrafos separados por comas
++  });
++
++  it("filtra por categoría y por día", () => {
++    const belleza = consultarComercios({ tipo: "descuentos", categoria: "belleza" });
++    expect(belleza).toContain("Luxury Nails: 20% de descuento");
++    expect(belleza).not.toContain("Bendito");
++    const viernes = consultarComercios({ tipo: "descuentos", dia: "viernes" });
++    expect(viernes).toContain("Coquette Store");
++    expect(viernes).not.toContain("La Barra");
++  });
++
++  it("sin coincidencias avisa", () => {
++    expect(consultarComercios({ nombre: "zzzz" })).toContain("SIN RESULTADOS");
++  });
++});
++
++describe("chunker/asteriscos", () => {
++  it("quita asteriscos", () => {
++    expect(stripAsteriscos("**Restaurantes y comida:**\n* Coraje")).toBe("Restaurantes y comida:\nCoraje");
++  });
++  it("no aplasta categorías al pasar el tope de mensajes", () => {
++    const txt = ["A\n\nx: 1", "B\n\ny: 2", "C\n\nz: 3", "D\n\nw: 4", "E\n\nv: 5"].join("\n\n");
++    const out = chunkReply(txt, 3);
++    expect(out.join("\n")).toContain("D\n\nw: 4");
++    expect(out[out.length - 1]).toContain("\n\n");
++  });
++});
+-- 
+2.43.0
+

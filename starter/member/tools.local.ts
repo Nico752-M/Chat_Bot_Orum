@@ -13,11 +13,31 @@
 //
 // `ctx.env` = variables/bindings del bot; `ctx.getConversationId()` = la
 // conversación en curso.
+import { tool } from "ai";
+import { z } from "zod";
 import type { MemberToolCtx } from "../src/tools/member";
+import { consultarComercios } from "./comercios";
 
 export function memberTools(ctx: MemberToolCtx): Record<string, unknown> {
   void ctx; // quítalo cuando uses ctx dentro de tus tools
   return {
+    consultarComercios: tool({
+      description:
+        "Consulta el directorio de comercios aliados de ORUM y devuelve la lista YA FORMATEADA en texto plano, " +
+        "agrupada por categoría. Úsala SIEMPRE que pregunten por comercios, descuentos, 2x1, obsequios, categorías, " +
+        "días o un comercio concreto. Responde copiando el resultado TAL CUAL, completo, sin resumir, sin reordenar " +
+        "y sin agregar asteriscos ni Markdown. Si dice SIN RESULTADOS, díselo al cliente.",
+      inputSchema: z.object({
+        tipo: z
+          .enum(["descuentos", "2x1", "obsequios", "precios_especiales", "todos"])
+          .default("todos")
+          .describe("descuentos = solo porcentaje; todos = cualquier beneficio"),
+        categoria: z.string().optional().describe("ej. restaurantes, belleza, bares, spa, viajes"),
+        nombre: z.string().optional().describe("nombre (o parte) de un comercio concreto"),
+        dia: z.string().optional().describe("lunes..domingo, o 'hoy'"),
+      }),
+      execute: async (args) => consultarComercios(args),
+    }),
     // Ejemplo — descomenta, agrega los imports de arriba y adáptalo:
     //
     // estatusPedido: tool({

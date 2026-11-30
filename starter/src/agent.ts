@@ -12,7 +12,7 @@ import { isValidTimezone } from "./businessContext";
 import { maskTelegramToken, unmaskTelegramToken } from "./telegramFiles";
 import { buildTools } from "./tools";
 import { buildMultimodalUserMessage } from "./media/vision";
-import { chunkReply } from "./replies/chunker";
+import { chunkReply, stripAsteriscos } from "./replies/chunker";
 import { pickAdapter } from "./replies/sender";
 import { selectModel } from "./upgrade/modelSelector";
 import type { Tier } from "./upgrade/modelSelector";
@@ -1057,7 +1057,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // viven los marcadores ([[botones: …]] y [[media: …]]) — un sendReply
     // directo aquí los dejaba pasar CRUDOS al cliente (bug real, visto en el
     // demo de IG con la Galería).
-    const chunks = chunkReply(assistantText, cfg.maxChunks);
+    const chunks = chunkReply(stripAsteriscos(assistantText), cfg.maxChunks);
     const channel = this.state.channel as ChannelId;
     const adapter = pickAdapter(channel);
     const { sendChunkedReply } = await import("./replies/sender");
