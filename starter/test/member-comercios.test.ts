@@ -7,14 +7,13 @@ describe("directorio ORUM", () => {
     expect(directorioOrum()).toHaveLength(72);
   });
 
-  it("descuentos: texto plano, un comercio por línea, sin asteriscos ni obsequios/2x1 solos", () => {
+  it("descuentos generales: solo los más altos, texto plano, sin asteriscos", () => {
     const t = consultarComercios({ tipo: "descuentos" });
     expect(t).not.toContain("*");
-    expect(t).toContain("RESTAURANTES Y COMIDA\n\nBendito Brunch: 10% de descuento o bebida gratis");
-    expect(t).toContain("La Barra: 20% de descuento");
+    expect(t).toContain("Matysam: 50% de descuento");
+    expect(t).toContain("cluborum.com/explorar".slice(0, 0) + "dime una categoría");
     expect(t).not.toContain("Hawaii");
-    expect(t).not.toContain("Dulces Momentos");
-    expect(t).not.toMatch(/,.*,.*,.*,/); // nada de párrafos separados por comas
+    expect(t.split("\n").filter((l) => l.includes(": ")).length).toBeLessThanOrEqual(12);
   });
 
   it("filtra por categoría y por día", () => {

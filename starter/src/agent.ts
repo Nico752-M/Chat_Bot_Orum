@@ -626,7 +626,20 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       Object.entries(tools).filter(([name]) => cfg.enabledToolNames.includes(name)),
     );
 
-    // Bots que toman pedidos/citas/reservas: el flujo es de varios pasos y el tier
+    // ORUM: el resultado de consultarComercios se envía TAL CUAL por código; el
+    // modelo ya no tiene que copiarlo (no lo copiaba: mandaba solo la intro).
+    let comerciosResultado = "";
+    const consultar = (enabledTools as any).consultarComercios;
+    if (consultar?.execute) {
+      const original = consultar.execute.bind(consultar);
+      consultar.execute = async (...args: any[]) => {
+        const r = await original(...args);
+        if (typeof r === "string" && !r.startsWith("SIN RESULTADOS")) {
+          comerciosResultado += (comerciosResultado ? "\n\n" : "") + r;
+        }
+        return r;
+      };
+    }
     // barato lo aplasta en un solo mensaje (reportado por bots de restaurante). Con
     // estas tools activas, el modo "auto" arranca en el modelo inteligente para que
     // respete el "un paso a la vez". Ver selectModel + MODEL_CONTROL.
@@ -641,14 +654,14 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
         : cfg.modelOverride === "sonnet"
           ? "smart"
           : selectModel({
-              toolCallsInLast2Turns: this.state.toolCallsInLast2Turns,
-              lastUserText: combined,
-              lastUserLang: this.env.BOT_LANGUAGE,
-              hasImage: false,
-              imageRetryCount: this.state.imageRetryCount,
-              lastSearchKbScore: this.state.lastSearchKbScore,
-              transactional: isTransactional,
-            });
+            toolCallsInLast2Turns: this.state.toolCallsInLast2Turns,
+            lastUserText: combined,
+            lastUserLang: this.env.BOT_LANGUAGE,
+            hasImage: false,
+            imageRetryCount: this.state.imageRetryCount,
+            lastSearchKbScore: this.state.lastSearchKbScore,
+            transactional: isTransactional,
+          });
 
     // Budget guard: al presupuesto baja al modelo barato (sigue respondiendo);
     // al 2× del presupuesto CORTA para proteger la llave del miembro de una
@@ -706,8 +719,8 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // La timezone que el dueño eligió en "Disponibilidad" (setting business_hours)
     // manda sobre el env: así el "hoy" del bot cuadra con la zona real del negocio.
     const tzOverride = isValidTimezone(cfg.businessTimezone)
-    ? cfg.businessTimezone
-    : undefined;
+      ? cfg.businessTimezone
+      : undefined;
 
     system.push({ role: "system", content: dateAnchorBlock(this.env, undefined, tzOverride) });
 
@@ -777,13 +790,13 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
             );
             const contextBlock = contextEntries.length
               ? `\n\nCONTEXTO CONFIGURADO POR EL DUEÑO — usa estos valores por default cuando llames las tools de esa app, sin preguntarle ni adivinar:\n${contextEntries
-                  .map(([toolkit, cfg]) => {
-                    const fields = Object.entries(cfg as Record<string, unknown>)
-                      .map(([k, v]) => `${k}=${String(v)}`)
-                      .join(", ");
-                    return `- ${toolkit} → ${fields}`;
-                  })
-                  .join("\n")}`
+                .map(([toolkit, cfg]) => {
+                  const fields = Object.entries(cfg as Record<string, unknown>)
+                    .map(([k, v]) => `${k}=${String(v)}`)
+                    .join(", ");
+                  return `- ${toolkit} → ${fields}`;
+                })
+                .join("\n")}`
               : "";
             system.push({
               role: "system",
@@ -828,6 +841,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       const llmStartedAt = Date.now();
       let firstChunkLogged = false;
 
+      comerciosResultado = "";
       const result = streamText({
         model: m,
         system,
@@ -1057,7 +1071,8 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // viven los marcadores ([[botones: …]] y [[media: …]]) — un sendReply
     // directo aquí los dejaba pasar CRUDOS al cliente (bug real, visto en el
     // demo de IG con la Galería).
-    const chunks = chunkReply(stripAsteriscos(assistantText), cfg.maxChunks);
+    const textoFinal = comerciosResultado || assistantText;
+    const chunks = chunkReply(stripAsteriscos(textoFinal), cfg.maxChunks);
     const channel = this.state.channel as ChannelId;
     const adapter = pickAdapter(channel);
     const { sendChunkedReply } = await import("./replies/sender");

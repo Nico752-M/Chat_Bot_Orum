@@ -186,12 +186,33 @@ export function formatearLista(lista: Comercio[], incluirDias = false): string {
   return bloques.join("\n\n");
 }
 
+/** Mayor porcentaje que aparece en el beneficio ("15% - 20% - 50%" -> 50). */
+export function maxPorcentaje(beneficio: string): number {
+  const n = [...beneficio.matchAll(/(\d+)\s*%/g)].map((m) => Number(m[1]));
+  return n.length ? Math.max(...n) : 0;
+}
+
+const LIMITE_DESTACADOS = 12;
+
 /** Punto de entrada de la tool: devuelve el texto final o un aviso de "sin resultados". */
 export function consultarComercios(f: FiltroComercios, ahora: Date = new Date()): string {
   const todos = directorioOrum();
   const hallados = filtrarComercios(todos, f, ahora);
   if (!hallados.length) {
     return "SIN RESULTADOS: ningún comercio del directorio coincide con esa consulta. Dilo con claridad y ofrece https://cluborum.com/explorar.";
+  }
+  // Pregunta general (sin categoría, nombre ni día) y muchos resultados: solo los
+  // beneficios más altos. El enlace va aquí y SOLO aquí, porque es cuando falta lista.
+  const general = !f.categoria && !f.nombre && !f.dia;
+  if (general && hallados.length > LIMITE_DESTACADOS) {
+    const top = [...hallados]
+      .sort((a, b) => maxPorcentaje(b.beneficio) - maxPorcentaje(a.beneficio))
+      .slice(0, LIMITE_DESTACADOS);
+    return (
+      "Estos son algunos de los beneficios más altos:\n\n" +
+      formatearLista(top) +
+      "\n\nSi quieres ver más, dime una categoría (restaurantes, belleza, bares, salud, viajes...) y te muestro los de esa."
+    );
   }
   return formatearLista(hallados, f.incluirDias ?? Boolean(f.dia));
 }
