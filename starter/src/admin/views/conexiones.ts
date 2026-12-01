@@ -60,6 +60,11 @@ export function channelStatuses(env: Env): ChannelStatus[] {
     !has(env.YCLOUD_WA_FROM) && "YCLOUD_WA_FROM",
     !has(env.YCLOUD_WEBHOOK_SECRET) && "YCLOUD_WEBHOOK_SECRET",
   ].filter(Boolean) as string[];
+  const waiaMissing = [
+    !has(env.WAIA_API_KEY) && "WAIA_API_KEY",
+    !has(env.WAIA_CONNECTION_ID) && "WAIA_CONNECTION_ID",
+    !has(env.WAIA_WEBHOOK_SECRET) && "WAIA_WEBHOOK_SECRET",
+  ].filter(Boolean) as string[];
   const zernioMissing = [
     !has(env.ZERNIO_API_KEY) && "ZERNIO_API_KEY",
     !has(env.ZERNIO_WEBHOOK_SECRET) && "ZERNIO_WEBHOOK_SECRET",
@@ -133,6 +138,16 @@ export function channelStatuses(env: Env): ChannelStatus[] {
       missing: ycloudMissing,
       webhookPath: "/webhooks/ycloud",
       howTo: tr("conexiones.canalYcloudComoConectar"),
+    },
+    {
+      id: "waia",
+      name: tr("conexiones.canalWaiaNombre"),
+      icon: "message-circle",
+      desc: tr("conexiones.canalWaiaDesc"),
+      ok: waiaMissing.length === 0,
+      missing: waiaMissing,
+      webhookPath: "/webhooks/waia",
+      howTo: tr("conexiones.canalWaiaComoConectar"),
     },
     {
       id: "zernio",

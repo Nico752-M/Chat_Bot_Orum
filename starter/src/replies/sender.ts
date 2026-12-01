@@ -9,6 +9,7 @@ import { metaAdapter } from "../channels/meta";
 import { whatsappAdapter } from "../channels/whatsapp";
 import { kapsoAdapter } from "../channels/kapso";
 import { ycloudAdapter } from "../channels/ycloud";
+import { waiaAdapter } from "../channels/waia";
 import { zernioAdapter } from "../channels/zernio";
 
 const MIN_DELAY_MS = 800;
@@ -212,6 +213,7 @@ export function pickAdapter(channel: ChannelId): ChannelAdapter {
   if (channel === "whatsapp") return whatsappAdapter;
   if (channel === "kapso") return kapsoAdapter;
   if (channel === "ycloud") return ycloudAdapter;
+  if (channel === "waia") return waiaAdapter;
   if (channel === "zernio") return zernioAdapter;
   if (channel === "messenger" || channel === "instagram") return metaAdapter;
   throw new Error(`unknown channel: ${channel}`);

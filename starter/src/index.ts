@@ -15,6 +15,7 @@ import { serveOutboundMedia } from "./media/outbound";
 import { parseKapsoEvents, verifyKapsoSignature, kapsoOwnerTakeover, normalizeKapsoEvents } from "./channels/kapso";
 import { parseZernioEvents, verifyZernioSignature, normalizeZernioEvents, rememberZernioCtx } from "./channels/zernio";
 import { parseYCloudEvents, verifyYCloudSignature, ycloudOwnerTakeover, normalizeYCloudEvents, serveYCloudMedia } from "./channels/ycloud";
+import { parseWaiaEvent, verifyWaiaSignature, waiaOwnerTakeover, serveWaiaMedia, type WaiaEnvelope } from "./channels/waia";
 import {
   parseMetaComments,
   parseMetaPostbacks,
@@ -536,6 +537,45 @@ app.post("/webhooks/ycloud", async (c) => {
 // públicamente fetchable (para transcribe/vision) sin exponer el X-API-Key.
 app.get("/webhooks/ycloud/media/:id", (c) =>
   serveYCloudMedia(c.req.param("id"), c.req.query("exp") ?? null, c.req.query("sig") ?? null, c.env),
+);
+
+// --- WhatsApp por WAIA Connect (con COEXISTENCIA) ----------------------------
+// Webhook de eventos de WAIA. Firma anti-replay:
+// X-Connect-Signature-256: sha256=HMAC-SHA256(WAIA_WEBHOOK_SECRET,"<X-Connect-Timestamp>.<body>")
+// — se valida contra los bytes crudos + tolerancia de ±5 min (fail-closed). El dedup
+// es por el `id` del sobre (evt_…), que ingestOne usa vía providerMessageId.
+app.post("/webhooks/waia", async (c) => {
+  const raw = await c.req.text();
+  const valid = await verifyWaiaSignature(
+    raw,
+    c.req.header("x-connect-signature-256"),
+    c.req.header("x-connect-timestamp"),
+    c.env.WAIA_WEBHOOK_SECRET,
+  );
+  if (!valid) return c.text("bad signature", 403);
+  let ev: WaiaEnvelope;
+  try {
+    ev = JSON.parse(raw);
+  } catch {
+    return c.text("bad json", 400);
+  }
+  const origin = c.env.DASHBOARD_BASE_URL || new URL(c.req.url).origin;
+  // COEXISTENCIA: el dueño respondió desde su app (message.echo) → pausamos esa
+  // conversación (takeover). Los mensajes del cliente van al pipeline.
+  if (ev?.type === "message.echo") {
+    await waiaOwnerTakeover(ev, c.env).catch((e) => console.error("waia takeover:", e));
+    return c.text("ok", 200);
+  }
+  for (const msg of await parseWaiaEvent(ev, c.env, origin)) {
+    await ingestOne(c.env, msg); // dedup + catch → nunca tumba el 200 a WAIA
+  }
+  return c.text("ok", 200);
+});
+
+// Proxy FIRMADO del media entrante de WAIA (audio/imagen/documento). Hace el media
+// públicamente fetchable (para transcribe/vision) sin exponer el Bearer.
+app.get("/webhooks/waia/media/:id", (c) =>
+  serveWaiaMedia(c.req.param("id"), c.req.query("exp") ?? null, c.req.query("sig") ?? null, c.env),
 );
 
 // Universal webhook LEARN endpoint. When learn mode is ON for `:channel`, this

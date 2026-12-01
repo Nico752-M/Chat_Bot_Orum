@@ -26,6 +26,7 @@ import { sendWhatsappTemplate } from "../channels/whatsapp";
 import { sendKapsoTemplate } from "../channels/kapso";
 import { getZernioCtx, sendZernioTemplate, type ZernioCtx } from "../channels/zernio";
 import { sendYCloudTemplate } from "../channels/ycloud";
+import { sendWaiaTemplate } from "../channels/waia";
 import type { ChannelId } from "../channels/shared";
 
 const MIN_COLD_MS = 2 * 24 * 60 * 60 * 1000; // 2 días
@@ -33,7 +34,7 @@ const MAX_COLD_MS = 7 * 24 * 60 * 60 * 1000; // 7 días
 const WA_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /** Canales con ventana de 24h para mensajes iniciados por el negocio. */
-const WINDOWED: ReadonlySet<string> = new Set(["twilio", "whatsapp", "kapso", "ycloud", "manychat", "messenger"]);
+const WINDOWED: ReadonlySet<string> = new Set(["twilio", "whatsapp", "kapso", "ycloud", "waia", "manychat", "messenger"]);
 
 interface CandidateRow {
   id: string;
@@ -122,7 +123,11 @@ export async function runReengage(
     // Content SID. Kapso/YCloud proxyan la Cloud API, así que se referencia igual.
     // Zernio-WhatsApp también usa nombre+idioma (mismo endpoint de mensajes, campo template).
     const isCloudWa =
-      cand.channel === "whatsapp" || cand.channel === "kapso" || cand.channel === "ycloud" || zernioWa;
+      cand.channel === "whatsapp" ||
+      cand.channel === "kapso" ||
+      cand.channel === "ycloud" ||
+      cand.channel === "waia" ||
+      zernioWa;
     const templateReady = isCloudWa ? templateName !== "" : templateSid !== "";
     // Fuera de ventana sin plantilla configurada: no se puede entregar free-form.
     // No quemamos el claim — puede reengancharse cuando el dueño la conecte.
@@ -149,6 +154,10 @@ export async function runReengage(
           ]);
         } else if (cand.channel === "ycloud") {
           await sendYCloudTemplate(env, cand.channel_user_id, templateName, templateLang, [
+            cand.display_name || "cliente",
+          ]);
+        } else if (cand.channel === "waia") {
+          await sendWaiaTemplate(env, cand.channel_user_id, templateName, templateLang, [
             cand.display_name || "cliente",
           ]);
         } else if (cand.channel === "zernio" && zctx) {

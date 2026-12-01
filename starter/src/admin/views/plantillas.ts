@@ -68,10 +68,11 @@ export async function renderPlantillas(
   const cloudWaOfficial = Boolean(env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN);
   const kapsoWa = Boolean(env.KAPSO_API_KEY);
   const ycloudWa = Boolean(env.YCLOUD_API_KEY);
+  const waiaWa = Boolean(env.WAIA_API_KEY);
   // Zernio también proxya WhatsApp (plantilla por nombre+idioma vía el endpoint de mensajes del inbox).
   // Solo aplica si el miembro conectó WhatsApp en Zernio; se muestra el config de plantilla igual.
   const zernioWa = Boolean(env.ZERNIO_API_KEY);
-  const cloudWa = cloudWaOfficial || kapsoWa || ycloudWa || zernioWa;
+  const cloudWa = cloudWaOfficial || kapsoWa || ycloudWa || waiaWa || zernioWa;
   const twilioWa = Boolean(env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN);
 
   const [reengageSid, handoffSidSetting, reName, reLang, templates] = await Promise.all([
@@ -92,6 +93,7 @@ export async function renderPlantillas(
   if (cloudWaOfficial) waMethods.push(esc(tr("plantillas.metodoCloudMeta")));
   if (kapsoWa) waMethods.push("Kapso");
   if (ycloudWa) waMethods.push("YCloud");
+  if (waiaWa) waMethods.push("WAIA");
   if (zernioWa) waMethods.push("Zernio");
   if (twilioWa) waMethods.push("Twilio (BSP)");
   const method = waMethods.length ? waMethods.join(" · ") : esc(tr("plantillas.metodoSinConectar"));

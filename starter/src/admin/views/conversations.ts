@@ -124,7 +124,7 @@ const LOCALE_FECHA: Record<LocalePanel, string> = {
 
 /** WhatsApp gets info-blue, every other channel gets accent-2 amber — mirrors the mockup's WA/other split. */
 function channelColor(channel: string): string {
-  return channel === "twilio" || channel === "whatsapp" || channel === "kapso" || channel === "ycloud"
+  return channel === "twilio" || channel === "whatsapp" || channel === "kapso" || channel === "ycloud" || channel === "waia"
     ? "var(--info)"
     : "var(--accent-2)";
 }

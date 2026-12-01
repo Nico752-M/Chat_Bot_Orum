@@ -36,6 +36,7 @@ export const WINDOWED_TEMPLATE_CHANNELS: ReadonlySet<string> = new Set([
   "whatsapp",
   "kapso",
   "ycloud",
+  "waia",
 ]);
 
 /** ¿Este canal (con su plataforma de Zernio, si aplica) tiene ventana de 24 h? */

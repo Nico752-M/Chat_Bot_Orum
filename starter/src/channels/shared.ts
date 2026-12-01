@@ -1,7 +1,7 @@
 // `test` = chat de prueba de la app (Forja Inbox): el dueño/instalador le
 // escribe a su propio bot. Usa el pipeline REAL pero queda fuera de la bandeja
 // y de todas las métricas — ver src/db/testFilter.ts.
-export type ChannelId = "manychat" | "telegram" | "twilio" | "messenger" | "instagram" | "whatsapp" | "kapso" | "ycloud" | "web" | "zernio" | "test";
+export type ChannelId = "manychat" | "telegram" | "twilio" | "messenger" | "instagram" | "whatsapp" | "kapso" | "ycloud" | "waia" | "web" | "zernio" | "test";
 
 // El proveedor mandó un update que NO es un mensaje procesable (Telegram:
 // edited_message, callback_query, my_chat_member…). NO es un error de infra:
@@ -71,13 +71,13 @@ export interface ReplyMedia {
 // link en texto (sender.ts) — nada se rompe, nadie ve el marcador crudo.
 // manychat: imagen nativa, audio como link (IG vía ManyChat no acepta audio).
 export const MEDIA_CHANNELS: ReadonlySet<ChannelId> = new Set([
-  "telegram", "whatsapp", "twilio", "kapso", "ycloud", "zernio", "messenger", "instagram", "manychat",
+  "telegram", "whatsapp", "twilio", "kapso", "ycloud", "waia", "zernio", "messenger", "instagram", "manychat",
 ]);
 
 // Canales que mandan un DOCUMENTO nativo (kind "file"). Instagram y ManyChat
 // NO: ahí el archivo va como link en texto — llega igual, sin burbuja bonita.
 export const FILE_CHANNELS: ReadonlySet<ChannelId> = new Set([
-  "telegram", "whatsapp", "twilio", "kapso", "ycloud", "zernio", "messenger",
+  "telegram", "whatsapp", "twilio", "kapso", "ycloud", "waia", "zernio", "messenger",
 ]);
 
 export interface OutgoingReply {

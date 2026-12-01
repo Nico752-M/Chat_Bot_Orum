@@ -1690,6 +1690,7 @@ function cloudWaConnected(env: Env): boolean {
     (env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) ||
     env.KAPSO_API_KEY ||
     env.YCLOUD_API_KEY ||
+    env.WAIA_API_KEY ||
     env.ZERNIO_API_KEY
   );
 }
@@ -1844,7 +1845,11 @@ inboxApi.post("/conversations/:id/template", async (c) => {
   // Cloud API y sus proxies referencian la plantilla por nombre+idioma; Twilio
   // por Content SID. El CANAL decide cuál aplica (no el id que mandó la app).
   const isCloudWa =
-    conv.channel === "whatsapp" || conv.channel === "kapso" || conv.channel === "ycloud" || !!zctx;
+    conv.channel === "whatsapp" ||
+    conv.channel === "kapso" ||
+    conv.channel === "ycloud" ||
+    conv.channel === "waia" ||
+    !!zctx;
   let cloud = isCloudWa ? parseCloudTemplateId(templateId) : null;
   if (isCloudWa && !cloud) cloud = await cloudTemplateSetting(db);
   if (isCloudWa && !cloud) {
@@ -1893,6 +1898,9 @@ inboxApi.post("/conversations/:id/template", async (c) => {
     } else if (conv.channel === "ycloud") {
       const { sendYCloudTemplate } = await import("./channels/ycloud");
       await sendYCloudTemplate(c.env, conv.channel_user_id, cloud!.name, cloud!.lang, params);
+    } else if (conv.channel === "waia") {
+      const { sendWaiaTemplate } = await import("./channels/waia");
+      await sendWaiaTemplate(c.env, conv.channel_user_id, cloud!.name, cloud!.lang, params);
     } else if (zctx) {
       const { sendZernioTemplate } = await import("./channels/zernio");
       await sendZernioTemplate(

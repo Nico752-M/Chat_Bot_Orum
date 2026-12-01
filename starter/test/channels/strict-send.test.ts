@@ -16,6 +16,7 @@ import { whatsappAdapter } from "../../src/channels/whatsapp";
 import { twilioAdapter } from "../../src/channels/twilio";
 import { kapsoAdapter } from "../../src/channels/kapso";
 import { ycloudAdapter } from "../../src/channels/ycloud";
+import { waiaAdapter } from "../../src/channels/waia";
 import { zernioAdapter } from "../../src/channels/zernio";
 import { metaAdapter } from "../../src/channels/meta";
 import { manychatAdapter } from "../../src/channels/manychat";
@@ -109,6 +110,12 @@ const CANALES: {
     send: (r, e, o) => ycloudAdapter.sendReply(r, e, o),
     env: () => ({ YCLOUD_WA_FROM: "+15550000000", YCLOUD_API_KEY: "Y" }) as unknown as Env,
     canal: "ycloud",
+  },
+  {
+    nombre: "waia",
+    send: (r, e, o) => waiaAdapter.sendReply(r, e, o),
+    env: () => ({ WAIA_API_KEY: "wc_live_W", WAIA_CONNECTION_ID: "conn_1" }) as unknown as Env,
+    canal: "waia",
   },
   {
     nombre: "zernio",
