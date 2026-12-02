@@ -22,11 +22,22 @@ beforeEach(async () => {
 });
 
 describe("captureLeadTool", () => {
-  it("registra el lead cuando el cliente dio nombre y contacto", async () => {
-    await new MessagesRepo(db).append(convId, "user", "Me llamo María, mi número es +5215512345");
+  it("registra el lead cuando el cliente dio todos sus datos (en mensajes separados)", async () => {
+    const msgs = new MessagesRepo(db);
+    await msgs.append(convId, "user", "Me llamo María Gómez Pérez");
+    await msgs.append(convId, "user", "mi número es 3105512345");
+    await msgs.append(convId, "user", "cédula 1234567890");
+    await msgs.append(convId, "user", "maria@correo.com");
     const tool = captureLeadTool(env, () => convId);
     const result = (await tool.execute!(
-      { name: "María", contact: "+5215512345", plan: "anual", intent: "Quiere la anual" },
+      {
+        name: "María Gómez Pérez",
+        phone: "+573105512345",
+        cedula: "1234567890",
+        email: "maria@correo.com",
+        plan: "anual",
+        intent: "Quiere la anual",
+      },
       {} as any,
     )) as { leadId?: string };
     expect(result.leadId).toBeTruthy();
@@ -37,10 +48,37 @@ describe("captureLeadTool", () => {
     await new MessagesRepo(db).append(convId, "user", "Quiero comprar una membresía");
     const tool = captureLeadTool(env, () => convId);
     const result = (await tool.execute!(
-      { name: "Juan Pérez", contact: "3001234567", plan: "anual", intent: "Comprar" },
+      {
+        name: "Juan Pérez",
+        phone: "3001234567",
+        cedula: "1098765432",
+        email: "juan@correo.com",
+        plan: "anual",
+        intent: "Comprar",
+      },
       {} as any,
     )) as { error?: string };
     expect(result.error).toBeTruthy();
+    expect(await leads.list(10)).toHaveLength(0);
+  });
+
+  it("no registra si falta la cédula", async () => {
+    const msgs = new MessagesRepo(db);
+    await msgs.append(convId, "user", "Soy Juan Pérez, mi celular es 3001234567");
+    await msgs.append(convId, "user", "mi correo es juan@correo.com");
+    const tool = captureLeadTool(env, () => convId);
+    const result = (await tool.execute!(
+      {
+        name: "Juan Pérez",
+        phone: "3001234567",
+        cedula: "1098765432",
+        email: "juan@correo.com",
+        plan: "mensual",
+        intent: "Comprar",
+      },
+      {} as any,
+    )) as { error?: string };
+    expect(result.error).toContain("cédula");
     expect(await leads.list(10)).toHaveLength(0);
   });
 });

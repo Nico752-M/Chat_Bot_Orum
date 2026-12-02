@@ -16,47 +16,57 @@ export function captureLeadTool(
 ) {
   return tool({
     description:
-      "Registra a una persona interesada en una membresía. Úsala SOLO cuando el cliente ya te dijo, con sus propias palabras, su nombre, un teléfono o correo y el plan (mensual o anual). Si falta cualquiera, NO la llames: pregúntaselo. NUNCA inventes ni supongas ningún dato. No confirma compras ni pagos.",
+      "Registra a una persona interesada en una membresía. Úsala SOLO cuando el cliente ya te dijo, con sus propias palabras, su nombre completo, teléfono, cédula, correo electrónico y el plan (mensual o anual). Los datos pueden haber llegado en mensajes separados. Si falta cualquiera, NO la llames: pídele solo el que falta. NUNCA inventes ni supongas ningún dato. No confirma compras ni pagos.",
 
     inputSchema: z.object({
-      name: z.string().describe("Nombre que el cliente escribió. Nunca inventado."),
-      contact: z.string().describe("Teléfono o correo que el cliente escribió. Nunca inventado."),
+      name: z.string().describe("Nombre completo que el cliente escribió. Nunca inventado."),
+      phone: z.string().describe("Teléfono que el cliente escribió. Nunca inventado."),
+      cedula: z.string().describe("Número de cédula que el cliente escribió. Nunca inventado."),
+      email: z.string().describe("Correo electrónico que el cliente escribió. Nunca inventado."),
       plan: z.enum(["mensual", "anual"]).describe("Plan que el cliente eligió expresamente"),
       intent: z.string().describe("Qué dijo el cliente que quiere, en pocas palabras"),
       notes: z.string().optional(),
     }),
 
-    execute: async ({ name, contact, plan, intent, notes }) => {
+    execute: async ({ name, phone, cedula, email, plan, intent, notes }) => {
       const convId = getConversationId();
       const db = new Db(env.DB);
 
       // Anti-invento: el nombre y el contacto deben aparecer en lo que escribió
       // el CLIENTE en esta conversación. Es una consulta a D1: no gasta tokens.
-      const history = convId ? await new MessagesRepo(db).lastN(convId, 30) : [];
+      const history = convId ? await new MessagesRepo(db).lastN(convId, 60) : [];
       const clientText = history
         .filter((m) => m.role === "user")
         .map((m) => m.content)
         .join("\n");
       const textoNorm = norm(clientText);
       const digitos = clientText.replace(/\D/g, "");
-      const contactDigitos = contact.replace(/\D/g, "");
+      const telDigitos = phone.replace(/\D/g, "");
+      const cedDigitos = cedula.replace(/\D/g, "");
 
-      const contactoOk = contact.includes("@")
-        ? textoNorm.includes(norm(contact))
-        : contactDigitos.length >= 7 && digitos.includes(contactDigitos);
       const nombreOk = norm(name)
         .split(/\s+/)
         .filter((p) => p.length >= 3)
         .some((p) => textoNorm.includes(p));
+      // Se compara con los últimos 10 dígitos para tolerar el prefijo +57.
+      const telefonoOk =
+        telDigitos.length >= 7 && digitos.includes(telDigitos.slice(-10));
+      const cedulaOk = cedDigitos.length >= 5 && digitos.includes(cedDigitos);
+      const correoOk = email.includes("@") && textoNorm.includes(norm(email));
 
-      if (!nombreOk || !contactoOk) {
+      const faltan = [
+        !nombreOk ? "su nombre" : "",
+        !telefonoOk ? "su teléfono" : "",
+        !cedulaOk ? "su cédula" : "",
+        !correoOk ? "su correo" : "",
+      ].filter(Boolean);
+
+      if (faltan.length > 0) {
         return {
           error:
             "No registrado: el cliente todavía no ha dado " +
-            [!nombreOk ? "su nombre" : "", !contactoOk ? "un teléfono o correo" : ""]
-              .filter(Boolean)
-              .join(" ni ") +
-            ". Pídeselo amablemente (un dato por mensaje). No inventes datos.",
+            faltan.join(", ") +
+            ". Pídele solo lo que falta, de forma amable. No inventes datos.",
         };
       }
 
@@ -64,11 +74,11 @@ export function captureLeadTool(
       const leadId = await leads.create({
         conversationId: convId,
         name,
-        contact,
+        contact: phone,
         channelUserId: null,
         intent,
         notes,
-        metadata: { plan },
+        metadata: { plan, cedula, email, telefono: phone },
       });
 
       // Aviso interno al responsable (nunca llega al cliente).
@@ -77,7 +87,9 @@ export function captureLeadTool(
           heading: "Nuevo interesado en ORUM",
           body: [
             `Nombre: ${name}`,
-            `Contacto: ${contact}`,
+            `Teléfono: ${phone}`,
+            `Cédula: ${cedula}`,
+            `Correo: ${email}`,
             `Plan: ${plan}`,
             `Interés: ${intent}`,
             `Lead ID: ${leadId}`,
@@ -88,7 +100,7 @@ export function captureLeadTool(
       return {
         leadId,
         message:
-          "Registrado. Dile al cliente, en una sola frase corta, que una persona del equipo lo contactará. No menciones 'lead', 'ticket' ni IDs, y no prometas tiempos ni pasos que no estén confirmados.",
+          "Registrado. Dile al cliente, en una sola frase corta, que registraste sus datos y que una persona de Orum revisará el pago y continuará con la activación. No digas que el pago fue recibido ni que la membresía está activa. No menciones 'lead', 'ticket' ni IDs, y no prometas tiempos.",
       };
     },
   });

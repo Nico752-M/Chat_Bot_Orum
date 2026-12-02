@@ -37,7 +37,7 @@ const LLM_FAILURE_REPLY = "Algo falló de mi lado, intenta de nuevo en un moment
 // El cliente mandó un archivo (PDF/doc) sin nada escrito. El bot no lo lee: se
 // lo pasa a una persona y se lo dice, para no dejarlo en visto.
 const FILE_RECEIVED_REPLY =
-  "Recibí tu archivo 📄 — se lo paso a una persona del equipo para revisarlo.";
+  "Recibí tu archivo 📄 — se lo paso a una persona de Orum para revisarlo.";
 
 // Máx 1 push tipo `message` (Forja Inbox móvil, conversación pausada) cada
 // este intervalo — evita que una ráfaga de mensajes del cliente (15 seguidos)
