@@ -106,6 +106,7 @@ function timestampToMs(ts: string): number | null {
  * o timestamp fuera de ±5 min → false. Verifica SIEMPRE contra los bytes crudos,
  * antes de parsear el JSON.
  */
+
 export async function verifyWaiaSignature(
   rawBody: string,
   signatureHeader: string | null | undefined,
@@ -113,13 +114,35 @@ export async function verifyWaiaSignature(
   secret: string | undefined,
   nowMs: number = Date.now(),
 ): Promise<boolean> {
-  if (!secret || !signatureHeader || !timestampHeader) return false;
+  return (await waiaSignatureFailure(rawBody, signatureHeader, timestampHeader, secret, nowMs)) === null;
+}
+
+/** Igual, pero devuelve el MOTIVO del rechazo (o null si es válida). Solo para el log. */
+export async function waiaSignatureFailure(
+  rawBody: string,
+  signatureHeader: string | null | undefined,
+  timestampHeader: string | null | undefined,
+  secret: string | undefined,
+  nowMs: number = Date.now(),
+): Promise<string | null> {
+  const key = (secret ?? "").trim();
+  if (!key) return "WAIA_WEBHOOK_SECRET no está configurado";
+  if (!signatureHeader) return "falta el header X-Connect-Signature-256";
+  if (!timestampHeader) return "falta el header X-Connect-Timestamp";
   const sig = signatureHeader.trim().replace(/^sha256=/i, "").toLowerCase();
-  if (!sig) return false;
+  if (!sig) return "la firma llegó vacía";
   const tsMs = timestampToMs(timestampHeader);
-  if (tsMs === null || Math.abs(nowMs - tsMs) > SIG_TOLERANCE_S * 1000) return false; // replay
-  const expected = await hmacHex(secret, `${timestampHeader.trim()}.${rawBody}`);
-  return timingSafeEqual(expected, sig);
+  if (tsMs === null) return "timestamp ilegible";
+  if (Math.abs(nowMs - tsMs) > SIG_TOLERANCE_S * 1000) return "timestamp fuera de ±5 min (replay)";
+  const expected = await hmacHex(key, `${timestampHeader.trim()}.${rawBody}`);
+  return timingSafeEqual(expected, sig) ? null : "la firma no coincide (secret distinto o cuerpo alterado)";
+}
+
+/** Token estático opcional (X-Connect-Token). Sin WAIA_WEBHOOK_TOKEN no se exige; la firma sí es obligatoria. */
+export function verifyWaiaToken(header: string | null | undefined, expected: string | undefined): boolean {
+  const want = (expected ?? "").trim();
+  if (!want) return true;
+  return timingSafeEqual((header ?? "").trim(), want);
 }
 
 /** Construye la URL firmada del proxy para un media id (o null si no hay secret/base). */

@@ -15,7 +15,7 @@ import { serveOutboundMedia } from "./media/outbound";
 import { parseKapsoEvents, verifyKapsoSignature, kapsoOwnerTakeover, normalizeKapsoEvents } from "./channels/kapso";
 import { parseZernioEvents, verifyZernioSignature, normalizeZernioEvents, rememberZernioCtx } from "./channels/zernio";
 import { parseYCloudEvents, verifyYCloudSignature, ycloudOwnerTakeover, normalizeYCloudEvents, serveYCloudMedia } from "./channels/ycloud";
-import { parseWaiaEvent, verifyWaiaSignature, waiaOwnerTakeover, serveWaiaMedia, type WaiaEnvelope } from "./channels/waia";
+import { parseWaiaEvent, waiaSignatureFailure, verifyWaiaToken, waiaOwnerTakeover, serveWaiaMedia, type WaiaEnvelope } from "./channels/waia";
 import {
   parseMetaComments,
   parseMetaPostbacks,
@@ -546,13 +546,29 @@ app.get("/webhooks/ycloud/media/:id", (c) =>
 // es por el `id` del sobre (evt_…), que ingestOne usa vía providerMessageId.
 app.post("/webhooks/waia", async (c) => {
   const raw = await c.req.text();
-  const valid = await verifyWaiaSignature(
+  const sigHeader = c.req.header("x-connect-signature-256");
+  const reason = await waiaSignatureFailure(
     raw,
-    c.req.header("x-connect-signature-256"),
+    sigHeader,
     c.req.header("x-connect-timestamp"),
     c.env.WAIA_WEBHOOK_SECRET,
   );
-  if (!valid) return c.text("bad signature", 403);
+  if (reason) {
+    // Solo metadatos no sensibles: nunca el secret, la firma ni el cuerpo.
+    console.warn(
+      "waia webhook rechazado:",
+      reason,
+      JSON.stringify({
+        sigLen: (sigHeader ?? "").trim().replace(/^sha256=/i, "").length, // hex SHA-256 = 64
+        secretEmpiezaPorWhsec: (c.env.WAIA_WEBHOOK_SECRET ?? "").trim().startsWith("whsec_"),
+      }),
+    );
+    return c.text("bad signature", 403);
+  }
+  if (!verifyWaiaToken(c.req.header("x-connect-token"), c.env.WAIA_WEBHOOK_TOKEN)) {
+    console.warn("waia webhook rechazado: X-Connect-Token no coincide");
+    return c.text("bad token", 403);
+  }
   let ev: WaiaEnvelope;
   try {
     ev = JSON.parse(raw);

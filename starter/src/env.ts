@@ -169,6 +169,7 @@ export interface Env {
   WAIA_CONNECTION_ID?: string;        // connectionId del número conectado (va en el cuerpo del envío)
   WAIA_WEBHOOK_SECRET?: string;       // firma X-Connect-Signature-256 (con X-Connect-Timestamp)
   // Embudos de comentarios dinámicos (feature personal): endpoint POST /funnels.
+  WAIA_WEBHOOK_TOKEN?: string;        // OPCIONAL: token estático (header X-Connect-Token); si existe, se exige además de la firma
   FUNNEL_API_TOKEN?: string;        // guarda el endpoint /funnels (header X-Funnel-Token)
   SUPADATA_API_KEY?: string;        // transcripción de reels (Supadata) — para el agente-dueño (F3)
   XAI_API_KEY?: string;

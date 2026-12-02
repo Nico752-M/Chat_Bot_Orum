@@ -164,4 +164,9 @@ crons = ["0 3 * * *"]  # daily 3am UTC: purge old messages
 # DASHBOARD_PASSWORD  (secret) — HTTP Basic Auth password for the admin dashboard; username is always "admin".
 # Set it with: wrangler secret put DASHBOARD_PASSWORD
 
+[observability]
+enabled = true
 
+[observability.logs]
+enabled = true
+invocation_logs = true
