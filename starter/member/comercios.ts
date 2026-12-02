@@ -11,7 +11,8 @@ export interface Comercio {
   nombre: string; // tal como está en el directorio (MAYÚSCULAS)
   categoria: string; // tal como está en el directorio
   beneficio: string; // tal como está en el directorio
-  dias: string; // texto original de la columna Días
+  dias: string; // texto original de la columna Días ("?" = la página no lo trae)
+  id?: string; // id en cluborum.com (solo en datos que vienen de la página)
 }
 
 export type TipoBeneficio = "descuentos" | "2x1" | "obsequios" | "precios_especiales" | "todos";
@@ -51,8 +52,68 @@ export function parseDirectorio(texto: string): Comercio[] {
   return out;
 }
 
+// Copia en vivo de cluborum.com/explorar (se renueva cada 10 min).
+let vivo: { lista: Comercio[]; en: number } | null = null;
+let ultimoIntento = 0;
+const CACHE_MS = 10 * 60 * 1000;
+
 export function directorioOrum(): Comercio[] {
-  return parseDirectorio(businessConfig.customFields.comercios ?? "");
+  return vivo?.lista ?? parseDirectorio(businessConfig.customFields.comercios ?? "");
+}
+
+/** Lee una tarjeta: "Nombre\nCategoría (sub) · Ciudad\nBeneficio:\n20%". */
+export function parseTarjeta(id: string, texto: string): Comercio | null {
+  const lineas = texto
+    .replace(/[\u2060\u200B-\u200D\uFEFF]/g, "")
+    .replace(/\s*\n\s*·\s*\n\s*/g, " · ")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const iCat = lineas.findIndex((l) => l.includes(" · "));
+  const iBen = lineas.findIndex((l) => /^beneficio:?$/i.test(l));
+  if (iCat < 1 || iBen < 0 || !lineas[iBen + 1]) return null;
+  const categoria = lineas[iCat].split(" · ")[0].split(/[(,]/)[0].trim().toUpperCase();
+  return { id, nombre: lineas[iCat - 1], categoria, beneficio: lineas[iBen + 1], dias: "?" };
+}
+
+/** Saca los comercios del HTML de /explorar (cada uno es un enlace a /explorar/{id}). */
+export function parseHtmlExplorar(html: string): Comercio[] {
+  const out: Comercio[] = [];
+  const vistos = new Set<string>();
+  const re = /<a\b[^>]*href="[^"]*\/explorar\/(\d+)[^"]*"[^>]*>([\s\S]*?)<\/a>/gi;
+  for (const m of html.matchAll(re)) {
+    if (vistos.has(m[1])) continue;
+    const texto = m[2]
+      .replace(/<(script|style)[\s\S]*?<\/\1>/gi, "")
+      .replace(/<[^>]+>/g, "\n")
+      .replace(/&nbsp;/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+    const c = parseTarjeta(m[1], texto);
+    if (c) {
+      vistos.add(m[1]);
+      out.push(c);
+    }
+  }
+  return out;
+}
+
+/** Actualiza la copia en vivo. Si la página falla o no se entiende, no cambia nada. */
+export async function refrescarDirectorio(
+  ahora: number = Date.now(),
+  pedir: typeof fetch = fetch,
+): Promise<void> {
+  if (ahora - ultimoIntento < (vivo ? CACHE_MS : 60_000)) return;
+  ultimoIntento = ahora;
+  try {
+    const r = await pedir(LINK_EXPLORAR, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) return;
+    const lista = parseHtmlExplorar(await r.text());
+    if (lista.length >= 20) vivo = { lista, en: ahora };
+  } catch {
+    // se queda con la última copia o con config.local.ts
+  }
 }
 
 // ── Formato de salida ───────────────────────────────────────────────────────
@@ -206,7 +267,9 @@ export function formatearLista(lista: Comercio[], incluirDias = false): string {
   for (const [cat, items] of grupos) {
     const lineas = items.map((c) => {
       const base = `${nombreLegible(c.nombre)}: ${beneficioLegible(c.beneficio)}`;
-      return incluirDias ? `${base} (${diasLegibles(c.dias)})` : base;
+      if (!incluirDias) return base;
+      if (c.dias === "?") return c.id ? `${base} (días y condiciones: ${LINK_EXPLORAR}/${c.id})` : base;
+      return `${base} (${diasLegibles(c.dias)})`;
     });
     bloques.push(`${etiquetaCategoria(cat)}\n${lineas.join("\n")}`);
   }

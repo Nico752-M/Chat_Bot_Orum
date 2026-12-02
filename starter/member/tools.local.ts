@@ -16,7 +16,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import type { MemberToolCtx } from "../src/tools/member";
-import { consultarComercios } from "./comercios";
+import { consultarComercios, refrescarDirectorio } from "./comercios";
 
 export function memberTools(ctx: MemberToolCtx): Record<string, unknown> {
   void ctx; // quítalo cuando uses ctx dentro de tus tools
@@ -37,7 +37,10 @@ export function memberTools(ctx: MemberToolCtx): Record<string, unknown> {
         nombre: z.string().optional().describe("nombre (o parte) de un comercio concreto"),
         dia: z.string().optional().describe("lunes..domingo, o 'hoy'"),
       }),
-      execute: async (args) => consultarComercios(args),
+      execute: async (args) => {
+        await refrescarDirectorio();
+        return consultarComercios(args);
+      },
     }),
     // Ejemplo — descomenta, agrega los imports de arriba y adáptalo:
     //
