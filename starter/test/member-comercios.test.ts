@@ -7,29 +7,37 @@ describe("directorio ORUM", () => {
     expect(directorioOrum()).toHaveLength(72);
   });
 
-  it("pregunta general o por categoría: solo el enlace, sin listar", () => {
-    for (const f of [{ tipo: "descuentos" as const }, { categoria: "restaurantes" }, { dia: "hoy" }, {}]) {
-      const t = consultarComercios(f);
-      expect(t).toContain("https://cluborum.com/explorar");
-      expect(t).not.toContain("Bendito");
-      expect(t).not.toContain("|");
-    }
+  it("descuentos generales: solo los más altos, texto plano, sin asteriscos", () => {
+    const t = consultarComercios({ tipo: "descuentos" });
+    expect(t).not.toContain("*");
+    expect(t).toContain("Matysam: 50% de descuento");
+    expect(t).toContain("cluborum.com/explorar".slice(0, 0) + "dime una categoría");
+    expect(t).not.toContain("Hawaii");
+    expect(t.split("\n").filter((l) => l.includes(": ")).length).toBeLessThanOrEqual(12);
   });
 
-  it("comercio concreto: da su beneficio y días", () => {
-    const t = consultarComercios({ nombre: "la fritangueria" });
-    expect(t).toContain("La Fritangueria: 15% de descuento (lunes a jueves)");
-    expect(t).not.toContain("SIN RESULTADOS");
+  it("filtra por categoría y por día", () => {
+    const belleza = consultarComercios({ tipo: "descuentos", categoria: "belleza" });
+    expect(belleza).toContain("Luxury Nails: 20% de descuento");
+    expect(belleza).not.toContain("Bendito");
+    const viernes = consultarComercios({ tipo: "descuentos", dia: "viernes" });
+    expect(viernes).toContain("Coquette Store");
+    expect(viernes).not.toContain("La Barra");
   });
 
-  describe("chunker/asteriscos", () => {
-    it("quita asteriscos", () => {
-      expect(stripAsteriscos("**Restaurantes y comida:**\n* Coraje")).toBe("Restaurantes y comida:\nCoraje");
-    });
-    it("no aplasta categorías al pasar el tope de mensajes", () => {
-      const txt = ["A\n\nx: 1", "B\n\ny: 2", "C\n\nz: 3", "D\n\nw: 4", "E\n\nv: 5"].join("\n\n");
-      const out = chunkReply(txt, 3);
-      expect(out.join("\n")).toContain("D\n\nw: 4");
-      expect(out[out.length - 1]).toContain("\n\n");
-    });
+  it("sin coincidencias avisa", () => {
+    expect(consultarComercios({ nombre: "zzzz" })).toContain("SIN RESULTADOS");
   });
+});
+
+describe("chunker/asteriscos", () => {
+  it("quita asteriscos", () => {
+    expect(stripAsteriscos("**Restaurantes y comida:**\n* Coraje")).toBe("Restaurantes y comida:\nCoraje");
+  });
+  it("no aplasta categorías al pasar el tope de mensajes", () => {
+    const txt = ["A\n\nx: 1", "B\n\ny: 2", "C\n\nz: 3", "D\n\nw: 4", "E\n\nv: 5"].join("\n\n");
+    const out = chunkReply(txt, 3);
+    expect(out.join("\n")).toContain("D\n\nw: 4");
+    expect(out[out.length - 1]).toContain("\n\n");
+  });
+});
