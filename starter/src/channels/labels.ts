@@ -11,6 +11,7 @@ export const CHANNEL_LABELS: Record<string, string> = {
   whatsapp: "WhatsApp", // legacy rows
   kapso: "WhatsApp", // WhatsApp vía Kapso (coexistencia)
   ycloud: "WhatsApp", // WhatsApp vía YCloud (coexistencia, zero-markup)
+  waia: "WhatsApp", // WhatsApp vía WAIA Connect (coexistencia)
   telegram: "Telegram",
   instagram: "Instagram",
   messenger: "Messenger",
@@ -41,6 +42,9 @@ export function configuredChannels(env: Env): ConfiguredChannel[] {
   }
   if (env.YCLOUD_API_KEY) {
     out.push({ id: "ycloud", label: "WhatsApp", detail: "YCloud · coexistencia" });
+  }
+  if (env.WAIA_API_KEY) {
+    out.push({ id: "waia", label: "WhatsApp", detail: "WAIA · coexistencia" });
   }
   if (env.ZERNIO_API_KEY) {
     out.push({ id: "zernio", label: "Zernio", detail: "unificado · IG/DM/WhatsApp/…" });

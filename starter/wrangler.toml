@@ -135,6 +135,9 @@ DASHBOARD_BASE_URL = ""
 #   YCLOUD_API_KEY / YCLOUD_WA_FROM   per-channel — WhatsApp por YCloud (BSP oficial, COEXISTENCIA, zero-markup) (Pro)
 #                              YCLOUD_WA_FROM = tu número en E.164. Webhook → /webhooks/ycloud
 #   YCLOUD_WEBHOOK_SECRET      firma del webhook de YCloud (YCloud-Signature). set con: wrangler secret put YCLOUD_WEBHOOK_SECRET
+#   WAIA_API_KEY / WAIA_CONNECTION_ID   per-channel — WhatsApp por WAIA Connect (COEXISTENCIA) (Pro)
+#                              WAIA_API_KEY = wc_live_… (Bearer). Webhook → /webhooks/waia
+#   WAIA_WEBHOOK_SECRET        firma del webhook de WAIA (X-Connect-Signature-256). set con: wrangler secret put WAIA_WEBHOOK_SECRET
 #   ZERNIO_API_KEY             per-channel — proveedor UNIFICADO (IG/Messenger/WhatsApp/Telegram/X/…). Bearer del dashboard de zernio.com. Webhook → /webhooks/zernio
 #   ZERNIO_WEBHOOK_SECRET      firma del webhook de Zernio (X-Zernio-Signature). set con: wrangler secret put ZERNIO_WEBHOOK_SECRET
 #   CALCOM_API_KEY             optional — scheduleAppointment (Pro)

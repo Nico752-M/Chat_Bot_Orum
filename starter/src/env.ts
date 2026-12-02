@@ -163,6 +163,11 @@ export interface Env {
   YCLOUD_API_KEY?: string;            // API key de YCloud (header X-API-Key)
   YCLOUD_WA_FROM?: string;            // el NÚMERO del negocio en E.164 (el `from` del envío)
   YCLOUD_WEBHOOK_SECRET?: string;     // firma YCloud-Signature = HMAC-SHA256(secret, "<t>.<body>") hex
+  // WhatsApp por WAIA Connect (con COEXISTENCIA). Envío por api.waiaconnect.com
+  // (Bearer + Idempotency-Key); firma X-Connect-Signature-256 = sha256=HMAC(secret, "<ts>.<body>").
+  WAIA_API_KEY?: string;              // API key de WAIA (Bearer, wc_live_…)
+  WAIA_CONNECTION_ID?: string;        // connectionId del número conectado (va en el cuerpo del envío)
+  WAIA_WEBHOOK_SECRET?: string;       // firma X-Connect-Signature-256 (con X-Connect-Timestamp)
   // Embudos de comentarios dinámicos (feature personal): endpoint POST /funnels.
   FUNNEL_API_TOKEN?: string;        // guarda el endpoint /funnels (header X-Funnel-Token)
   SUPADATA_API_KEY?: string;        // transcripción de reels (Supadata) — para el agente-dueño (F3)
