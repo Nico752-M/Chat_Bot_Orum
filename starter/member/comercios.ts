@@ -219,32 +219,28 @@ export function maxPorcentaje(beneficio: string): number {
   return n.length ? Math.max(...n) : 0;
 }
 
-const LIMITE_DESTACADOS = 12;
+const LINK_EXPLORAR = "https://cluborum.com/explorar";
 
-/** Punto de entrada de la tool: devuelve el texto final o un aviso de "sin resultados". */
+/**
+ * Punto de entrada de la tool.
+ * - Sin nombre de comercio (pregunta general, por categoría, tipo o día): NO se lista
+ *   nada; se envía el enlace de la página para que el cliente los vea ahí.
+ * - Con nombre de comercio: se busca en el directorio completo y se da su detalle.
+ */
 export function consultarComercios(f: FiltroComercios, ahora: Date = new Date()): string {
-  const todos = directorioOrum();
-  const hallados = filtrarComercios(todos, f, ahora);
-  if (!hallados.length) {
-    return "SIN RESULTADOS: ningún comercio del directorio coincide con esa consulta. Dilo con claridad y ofrece https://cluborum.com/explorar.";
-  }
-  // Pregunta general (sin categoría, nombre ni día) y muchos resultados: solo los
-  // beneficios más altos. El enlace va aquí y SOLO aquí, porque es cuando falta lista.
-  const general = !f.categoria && !f.nombre && !f.dia;
-  if (general && hallados.length > LIMITE_DESTACADOS) {
-    const top = [...hallados]
-      .sort((a, b) => maxPorcentaje(b.beneficio) - maxPorcentaje(a.beneficio))
-      .slice(0, LIMITE_DESTACADOS);
+  if (!f.nombre?.trim()) {
     return (
-      "Estos son algunos de los beneficios más altos:\n\n" +
-      formatearLista(top) +
-      "\n\nSi quieres ver más, dime una categoría (restaurantes, belleza, bares, salud, viajes...) y te muestro los de esa."
+      `Puedes ver todos los comercios aliados, con sus beneficios, categorías y días, en ${LINK_EXPLORAR}\n\n` +
+      "Y si te interesa alguno en particular, dime su nombre y te cuento su beneficio."
     );
   }
-  const intro = f.dia ? `Estos son los comercios con beneficio para ${f.dia}:` : "Claro, esto fue lo que encontré:";
+  const hallados = filtrarComercios(directorioOrum(), f, ahora);
+  if (!hallados.length) {
+    return `SIN RESULTADOS: no encuentro ese comercio en el directorio. Dilo con claridad y ofrece ${LINK_EXPLORAR}.`;
+  }
   return (
-    intro + "\n\n" +
-    formatearLista(hallados, f.incluirDias ?? Boolean(f.nombre)) +
-    "\n\nSi quieres ver una categoría en particular, dime y te cuento más."
+    "Claro, esto fue lo que encontré:\n\n" +
+    formatearLista(hallados, true) +
+    `\n\nSi quieres ver más comercios, los encuentras en ${LINK_EXPLORAR}`
   );
 }

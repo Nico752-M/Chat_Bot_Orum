@@ -23,10 +23,11 @@ export function memberTools(ctx: MemberToolCtx): Record<string, unknown> {
   return {
     consultarComercios: tool({
       description:
-        "Consulta el directorio de comercios aliados de ORUM y devuelve la lista YA FORMATEADA en texto plano, " +
-        "agrupada por categoría. Úsala SIEMPRE que pregunten por comercios, descuentos, 2x1, obsequios, categorías, " +
-        "días o un comercio concreto. Responde copiando el resultado TAL CUAL, completo, sin resumir, sin reordenar " +
-        "y sin agregar asteriscos ni Markdown. Si dice SIN RESULTADOS, díselo al cliente.",
+        "Consulta el directorio de comercios aliados de ORUM. Úsala SIEMPRE que pregunten por comercios, descuentos, " +
+        "2x1, obsequios, categorías o días. Si preguntan por un comercio concreto, pasa su nombre en `nombre` y " +
+        "devuelve su beneficio y días. Si NO hay un nombre concreto, devuelve el enlace de la página para que el " +
+        "cliente vea todos los comercios. Responde copiando el resultado TAL CUAL, sin agregar asteriscos ni " +
+        "Markdown. Si dice SIN RESULTADOS, díselo al cliente.",
       inputSchema: z.object({
         tipo: z
           .enum(["descuentos", "2x1", "obsequios", "precios_especiales", "todos"])
