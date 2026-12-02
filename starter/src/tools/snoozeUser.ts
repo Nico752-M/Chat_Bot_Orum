@@ -10,7 +10,7 @@ import { ConversationsRepo } from "../db/conversations";
 export function snoozeUserTool(env: Env, getConversationId: () => string | null) {
   return tool({
     description:
-      "Manda esta conversación a DESCANSAR (cooldown): el bot ignorará todos sus mensajes por los minutos indicados (default 60). Úsala cuando el usuario esté insultando o siendo abusivo, mande spam sin sentido una y otra vez, claramente sea otro bot automatizado, o esté usando al bot como un ChatGPT gratis (varias preguntas seguidas que no tienen nada que ver con el negocio: tareas, recetas, cultura general, código random). Antes de usarla manda UNA última respuesta breve y amable (en el caso ChatGPT: despídete amablemente y usa unos 120 minutos); después de llamarla, no digas nada más.",
+      "Manda esta conversación a DESCANSAR (cooldown): el bot ignorará todos sus mensajes por los minutos indicados (default 60). Úsala cuando el usuario esté insultando o siendo abusivo, mande spam sin sentido una y otra vez, claramente sea otro bot automatizado, o esté usando al bot como un ChatGPT gratis (varias preguntas seguidas que no tienen nada que ver con el negocio: tareas, recetas, cultura general, código random). Antes de usarla manda UNA última respuesta breve y amable (cuando el usuario intente usar el bot como asistente de propósito general, despídete amablemente y usa unos 30 minutos); después de llamarla, no digas nada más.",
     inputSchema: z.object({
       minutes: z.number().int().min(15).max(1440).default(60),
       reason: z
