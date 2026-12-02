@@ -21,19 +21,31 @@ const DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "do
 const norm = (s: string): string =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
-/** Lee los registros "NOMBRE | Categoría: X | Beneficio: Y | Días: Z | ..." */
+/**
+ * Lee el directorio compacto de config.local.ts:
+ *   [Categoría]
+ *   nombre|beneficio|días|franja
+ * La categoría viene del encabezado [..] que precede a cada bloque.
+ */
 export function parseDirectorio(texto: string): Comercio[] {
   const out: Comercio[] = [];
-  for (const linea of texto.split("\n")) {
-    if (!linea.includes("| Categoría:") || !linea.includes("| Beneficio:")) continue;
+  let categoria = "";
+  for (const crudo of texto.split("\n")) {
+    const linea = crudo.trim();
+    if (!linea) continue;
+    const enc = linea.match(/^\[(.+)\]$/);
+    if (enc) {
+      categoria = enc[1].trim().toUpperCase();
+      continue;
+    }
+    if (!categoria || !linea.includes("|")) continue; // salta la línea de formato inicial
     const partes = linea.split("|").map((p) => p.trim());
-    const get = (label: string): string =>
-      partes.find((p) => p.startsWith(`${label}:`))?.slice(label.length + 1).trim() ?? "";
+    if (partes.length < 2 || !partes[0]) continue;
     out.push({
       nombre: partes[0],
-      categoria: get("Categoría"),
-      beneficio: get("Beneficio"),
-      dias: get("Días"),
+      categoria,
+      beneficio: partes[1] ?? "",
+      dias: partes[2] ?? "T", // sin columna de días = todos los días
     });
   }
   return out;
@@ -46,26 +58,11 @@ export function directorioOrum(): Comercio[] {
 // ── Formato de salida ───────────────────────────────────────────────────────
 
 const ETIQUETA_CATEGORIA: Record<string, string> = {
-  GASTRONOMIA: "RESTAURANTES Y COMIDA",
-  HELADERIA: "HELADERÍAS",
-  GALLETERIA: "GALLETERÍAS",
+  "GASTRONOMÍA": "RESTAURANTES Y COMIDA",
+  "HELADERÍA": "HELADERÍAS",
+  "GALLETERÍA": "GALLETERÍAS",
   BAR: "BARES",
-  ALIMENTOS: "ALIMENTOS",
-  "ALQUILER AUTOS": "ALQUILER DE AUTOS",
-  "ASESORIA IMAGEN": "ASESORÍA DE IMAGEN",
-  BELLEZA: "BELLEZA",
   BOUTIQUE: "BOUTIQUES",
-  "CUIDADO CAPILAR": "CUIDADO CAPILAR",
-  DEPORTE: "DEPORTE",
-  FOTOGRAFIA: "FOTOGRAFÍA",
-  "JUEGO PARA NIÑOS": "JUEGOS PARA NIÑOS",
-  ODONTOLOGIA: "ODONTOLOGÍA",
-  OTROS: "OTROS",
-  SALUD: "SALUD",
-  "SPA - BIENESTAR": "SPA Y BIENESTAR",
-  TECNOLOGIA: "TECNOLOGÍA",
-  "AGENCIA DE VIAJES": "AGENCIA DE VIAJES",
-  "ESCAPADAS-VIAJES": "ESCAPADAS Y VIAJES",
 };
 
 const MAYUSCULAS = new Set(["JDR"]);
@@ -84,8 +81,10 @@ export function nombreLegible(nombre: string): string {
 }
 
 export function beneficioLegible(beneficio: string): string {
-  // Se deja en minúscula: va después de "Nombre:" (ej. "10% de descuento o upgrade gratis").
-  return beneficio.toLowerCase().replace(/%\s+descuento/g, "% de descuento");
+  // "10%" -> "10% de descuento"; "15%-20%-50%" -> "15%-20%-50% de descuento".
+  return beneficio
+    .toLowerCase()
+    .replace(/(\d+\s*%(?:\s*-\s*\d+\s*%)*)/g, "$1 de descuento");
 }
 
 export function etiquetaCategoria(categoria: string): string {
@@ -98,7 +97,7 @@ export function coincideTipo(c: Comercio, tipo: TipoBeneficio): boolean {
   const b = c.beneficio.toUpperCase();
   switch (tipo) {
     case "descuentos":
-      return b.includes("DESCUENTO");
+      return /\d+\s*%/.test(b);
     case "2x1":
       return b.includes("2X1");
     case "obsequios":
@@ -110,17 +109,41 @@ export function coincideTipo(c: Comercio, tipo: TipoBeneficio): boolean {
   }
 }
 
-/** Días de la semana (sin tildes) en los que aplica el registro. */
-export function diasDelRegistro(texto: string): string[] {
-  const t = norm(texto);
-  if (t.includes("todos los dias")) return [...DIAS];
-  const rango = t.match(/(lunes|martes|miercoles|jueves|viernes|sabado|domingo) a (lunes|martes|miercoles|jueves|viernes|sabado|domingo)/);
-  if (rango) {
-    const i = DIAS.indexOf(rango[1] as (typeof DIAS)[number]);
-    const j = DIAS.indexOf(rango[2] as (typeof DIAS)[number]);
-    return DIAS.slice(i, j + 1);
+const CODIGO_DIA: Record<string, number> = { l: 0, ma: 1, mi: 2, j: 3, v: 4, s: 5, d: 6 };
+
+/** Convierte códigos ("T", "LJ", "L-Mi,S,D", "Ma,Mi") en días sin tildes. */
+export function diasDelRegistro(codigo: string): string[] {
+  const t = codigo.trim().toLowerCase();
+  if (!t || t === "t") return [...DIAS];
+  const set = new Set<number>();
+  for (const tok of t.split(/[,\s]+/).filter(Boolean)) {
+    if (tok === "t") return [...DIAS];
+    if (tok === "lj") { for (let i = 0; i <= 3; i++) set.add(i); continue; }
+    const r = tok.split("-");
+    if (r.length === 2 && r[0] in CODIGO_DIA && r[1] in CODIGO_DIA) {
+      for (let i = CODIGO_DIA[r[0]]; i <= CODIGO_DIA[r[1]]; i++) set.add(i);
+    } else if (tok in CODIGO_DIA) {
+      set.add(CODIGO_DIA[tok]);
+    }
   }
-  return DIAS.filter((d) => t.includes(d));
+  return DIAS.filter((_, i) => set.has(i));
+}
+
+const DIA_BONITO = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
+
+/** Días en texto legible para el cliente ("lunes a jueves", "todos los días"). */
+export function diasLegibles(codigo: string): string {
+  const idx = diasDelRegistro(codigo).map((d) => DIAS.indexOf(d as (typeof DIAS)[number]));
+  if (idx.length === 7) return "todos los días";
+  if (!idx.length) return codigo;
+  const tramos: string[] = [];
+  for (let i = 0; i < idx.length; ) {
+    let j = i;
+    while (j + 1 < idx.length && idx[j + 1] === idx[j] + 1) j++;
+    tramos.push(j - i >= 2 ? `${DIA_BONITO[idx[i]]} a ${DIA_BONITO[idx[j]]}` : idx.slice(i, j + 1).map((k) => DIA_BONITO[k]).join(", "));
+    i = j + 1;
+  }
+  return tramos.join(", ");
 }
 
 /** "hoy" se resuelve en la zona horaria del negocio (America/Bogota). */
@@ -183,7 +206,7 @@ export function formatearLista(lista: Comercio[], incluirDias = false): string {
   for (const [cat, items] of grupos) {
     const lineas = items.map((c) => {
       const base = `${nombreLegible(c.nombre)}: ${beneficioLegible(c.beneficio)}`;
-      return incluirDias ? `${base} (${c.dias})` : base;
+      return incluirDias ? `${base} (${diasLegibles(c.dias)})` : base;
     });
     bloques.push(`${etiquetaCategoria(cat)}\n${lineas.join("\n")}`);
   }

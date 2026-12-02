@@ -11,7 +11,12 @@ const URL_RE =
 
 function withUrlsMasked(text: string, fn: (masked: string) => string): string {
   const urls: string[] = [];
-  const masked = text.replace(URL_RE, (m) => "[[URL" + (urls.push(m) - 1) + "]]");
+  const masked = text.replace(URL_RE, (m) => {
+    // Los asteriscos finales (Markdown) no son parte del enlace: quedan FUERA del token.
+    const cola = m.match(/\*+$/)?.[0] ?? "";
+    const url = cola ? m.slice(0, -cola.length) : m;
+    return "[[URL" + (urls.push(url) - 1) + "]]" + cola;
+  });
   return fn(masked).replace(/\[\[URL(\d+)\]\]/g, (_, i) => urls[Number(i)] ?? "");
 }
 
