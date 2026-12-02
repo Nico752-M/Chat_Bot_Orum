@@ -45,7 +45,7 @@ export function buildTools(ctx: ToolContext) {
   const tools: Record<string, any> = {
     searchKb: searchKbTool(ctx.env, ctx.onSearchKb),
     handoffHuman: handoffHumanTool(ctx.env, ctx.getConversationId),
-    pauseBot: pauseBotTool(ctx.env, ctx.getConversationId),
+    // pauseBot: pauseBotTool(ctx.env, ctx.getConversationId),
     snoozeUser: snoozeUserTool(ctx.env, ctx.getConversationId),
     //pauseSuspectedBot: pauseSuspectedBotTool(ctx.env, ctx.getConversationId),
     captureLead: captureLeadTool(ctx.env, ctx.getConversationId),

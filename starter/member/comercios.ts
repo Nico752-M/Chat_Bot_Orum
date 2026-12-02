@@ -235,6 +235,13 @@ const ALIAS_CATEGORIA: Record<string, string> = {
   heladerias: "HELADERIA",
   viajes: "VIAJES",
   spa: "SPA",
+  unas: "BELLEZA",
+  pestanas: "BELLEZA",
+  peluqueria: "BELLEZA",
+  salon: "BELLEZA",
+  dentista: "ODONTOLOGIA",
+  hotel: "VIAJES",
+  turismo: "VIAJES",
 };
 
 export function filtrarComercios(lista: Comercio[], f: FiltroComercios, ahora: Date = new Date()): Comercio[] {
@@ -248,9 +255,9 @@ export function filtrarComercios(lista: Comercio[], f: FiltroComercios, ahora: D
     if (!coincideTipo(c, tipo)) return false;
     if (cat && !norm(c.categoria).includes(norm(catKey)) && !norm(etiquetaCategoria(c.categoria)).includes(cat)) return false;
     if (nombre && !norm(c.nombre).includes(nombre)) return false;
-    if (finde && !["sabado", "domingo"].some((d) => diasDelRegistro(c.dias).includes(d))) return false;
+    if (finde && c.dias !== "?" && !["sabado", "domingo"].some((d) => diasDelRegistro(c.dias).includes(d))) return false;
     if (f.dia && !finde && !dia) return false;
-    if (dia && !diasDelRegistro(c.dias).includes(dia)) return false;
+    if (dia && c.dias !== "?" && !diasDelRegistro(c.dias).includes(dia)) return false;
     return true;
   });
 }
@@ -290,20 +297,63 @@ const LINK_EXPLORAR = "https://cluborum.com/explorar";
  *   nada; se envía el enlace de la página para que el cliente los vea ahí.
  * - Con nombre de comercio: se busca en el directorio completo y se da su detalle.
  */
-export function consultarComercios(f: FiltroComercios, ahora: Date = new Date()): string {
-  if (!f.nombre?.trim()) {
+export interface ConsultaComercios extends FiltroComercios {
+  /** true solo si el cliente pide ver TODOS los comercios / el catálogo completo. */
+  verTodos?: boolean;
+  /** Cuántos mostrar (por defecto 5, máximo 15). */
+  cantidad?: number;
+}
+
+/** Total actual de comercios (se actualiza solo con la página). */
+export function totalComercios(): number {
+  return directorioOrum().length;
+}
+
+/**
+ * Punto de entrada de la tool.
+ * - verTodos: solo el enlace, con el total actual.
+ * - Nombre de comercio: su detalle (beneficio y días).
+ * - Categoría / tipo / día / "algunos": los N con mayor descuento (5 por defecto) + enlace.
+ */
+export function consultarComercios(f: ConsultaComercios, ahora: Date = new Date()): string {
+  const lista = directorioOrum();
+  const total = lista.length;
+  const nombre = f.nombre?.trim();
+  const sinFiltro = !nombre && !f.categoria?.trim() && !f.dia?.trim() && (!f.tipo || f.tipo === "todos");
+
+  if (f.verTodos && sinFiltro) {
     return (
-      `Puedes ver todos los comercios aliados, con sus beneficios, categorías y días, en ${LINK_EXPLORAR}\n\n` +
-      "Y si te interesa alguno en particular, dime su nombre y te cuento su beneficio."
+      "Con ORUM tienes estos beneficios:\n" +
+      "• Descuentos del 10% al 50%\n" +
+      "• 2x1 en algunos productos\n" +
+      "• Regalos y cortesías\n" +
+      "• Precios especiales por tener la membresía de ORUM\n" +
+      `Hoy tenemos ${total} comercios aliados. Verifica el beneficio de cada uno en ${LINK_EXPLORAR}`
     );
   }
-  const hallados = filtrarComercios(directorioOrum(), f, ahora);
+
+  const hallados = filtrarComercios(lista, f, ahora);
   if (!hallados.length) {
-    return `SIN RESULTADOS: no encuentro ese comercio en el directorio. Dilo con claridad y ofrece ${LINK_EXPLORAR}.`;
+    return `SIN RESULTADOS: no encuentro eso en el directorio. Dilo con claridad y ofrece ${LINK_EXPLORAR}.`;
   }
+
+  // Comercio concreto: detalle completo.
+  if (nombre) {
+    return (
+      "Claro, esto fue lo que encontré:\n\n" +
+      formatearLista(hallados.slice(0, 10), true) +
+      `\n\nSi quieres ver más comercios, los encuentras en ${LINK_EXPLORAR}`
+    );
+  }
+
+  // General o por categoría/tipo/día: los de mayor descuento primero.
+  const n = Math.min(Math.max(Math.floor(f.cantidad ?? 5), 1), 15);
+  const top = [...hallados].sort((a, b) => maxPorcentaje(b.beneficio) - maxPorcentaje(a.beneficio)).slice(0, n);
+  const hayMas = hallados.length > top.length;
   return (
-    "Claro, esto fue lo que encontré:\n\n" +
-    formatearLista(hallados, true) +
-    `\n\nSi quieres ver más comercios, los encuentras en ${LINK_EXPLORAR}`
+    `Estos son ${top.length === hallados.length ? "los comercios" : `${top.length} de los ${hallados.length} comercios`} que encontré:\n\n` +
+    formatearLista(top, false) +
+    (hayMas ? `\n\nHay ${hallados.length - top.length} más en esa búsqueda; si quieres te muestro más.` : "") +
+    `\n\nActualmente tenemos ${total} comercios aliados; los ves todos en ${LINK_EXPLORAR}`
   );
 }

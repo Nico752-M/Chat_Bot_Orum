@@ -23,11 +23,14 @@ export function memberTools(ctx: MemberToolCtx): Record<string, unknown> {
   return {
     consultarComercios: tool({
       description:
-        "Consulta el directorio de comercios aliados de ORUM. Úsala SIEMPRE que pregunten por comercios, descuentos, " +
-        "2x1, obsequios, categorías o días. Si preguntan por un comercio concreto, pasa su nombre en `nombre` y " +
-        "devuelve su beneficio y días. Si NO hay un nombre concreto, devuelve el enlace de la página para que el " +
-        "cliente vea todos los comercios. Responde copiando el resultado TAL CUAL, sin agregar asteriscos ni " +
-        "Markdown. Si dice SIN RESULTADOS, díselo al cliente.",
+        "Consulta el directorio de comercios aliados de ORUM y trae el total actual. Úsala SIEMPRE que pregunten por " +
+        "comercios (o establecimientos, locales, negocios, tiendas, restaurantes, aliados o sitios), descuentos, beneficios, 2x1, obsequios, categorías, días, o cuántos hay. " +
+        "Comercio concreto: pasa su nombre en `nombre`. " +
+        "Categoría, tipo o día: pásalos y devuelve los de mayor descuento. " +
+        "Si piden 'algunos' o 'unos cuantos', llámala sin filtros y devuelve 5. " +
+        "Si piden un número (ej. 10), pásalo en `cantidad` (máx. 15). " +
+        "Si piden VER TODOS los comercios, usa verTodos=true y devuelve solo el enlace. " +
+        "Responde copiando el resultado TAL CUAL, sin asteriscos ni Markdown. Si dice SIN RESULTADOS, díselo al cliente.",
       inputSchema: z.object({
         tipo: z
           .enum(["descuentos", "2x1", "obsequios", "precios_especiales", "todos"])
@@ -36,6 +39,8 @@ export function memberTools(ctx: MemberToolCtx): Record<string, unknown> {
         categoria: z.string().optional().describe("ej. restaurantes, belleza, bares, spa, viajes"),
         nombre: z.string().optional().describe("nombre (o parte) de un comercio concreto"),
         dia: z.string().optional().describe("lunes..domingo, o 'hoy'"),
+        verTodos: z.boolean().optional().describe("true SOLO si pide ver todos los comercios / el catálogo completo"),
+        cantidad: z.number().optional().describe("cuántos mostrar (5 por defecto, máx. 15)"),
       }),
       execute: async (args) => {
         await refrescarDirectorio();

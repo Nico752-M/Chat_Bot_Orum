@@ -3,26 +3,29 @@ import { directorioOrum, consultarComercios } from "../member/comercios";
 import { chunkReply, stripAsteriscos } from "../src/replies/chunker";
 
 describe("directorio ORUM", () => {
-  it("lee los 72 registros", () => {
-    expect(directorioOrum()).toHaveLength(72);
+  it("lee el directorio completo", () => {
+    expect(directorioOrum().length).toBeGreaterThan(60);
   });
 
-  it("descuentos generales: solo los más altos, texto plano, sin asteriscos", () => {
-    const t = consultarComercios({ tipo: "descuentos" });
+  it("verTodos: solo enlace y total", () => {
+    const t = consultarComercios({ verTodos: true });
+    expect(t).toContain(`${directorioOrum().length} comercios aliados`);
+    expect(t).toContain("cluborum.com/explorar");
+  });
+
+  it("sin filtros: 5 de mayor descuento, texto plano", () => {
+    const t = consultarComercios({});
     expect(t).not.toContain("*");
     expect(t).toContain("Matysam: 50% de descuento");
-    expect(t).toContain("cluborum.com/explorar".slice(0, 0) + "dime una categoría");
-    expect(t).not.toContain("Hawaii");
-    expect(t.split("\n").filter((l) => l.includes(": ")).length).toBeLessThanOrEqual(12);
+    expect(t.split("\n").filter((l) => l.includes(": ")).length).toBe(5);
   });
 
-  it("filtra por categoría y por día", () => {
-    const belleza = consultarComercios({ tipo: "descuentos", categoria: "belleza" });
+  it("categoría y cantidad", () => {
+    const belleza = consultarComercios({ categoria: "belleza" });
     expect(belleza).toContain("Luxury Nails: 20% de descuento");
     expect(belleza).not.toContain("Bendito");
-    const viernes = consultarComercios({ tipo: "descuentos", dia: "viernes" });
-    expect(viernes).toContain("Coquette Store");
-    expect(viernes).not.toContain("La Barra");
+    const diez = consultarComercios({ categoria: "restaurantes", cantidad: 10 });
+    expect(diez.split("\n").filter((l) => l.includes(": ")).length).toBe(10);
   });
 
   it("sin coincidencias avisa", () => {

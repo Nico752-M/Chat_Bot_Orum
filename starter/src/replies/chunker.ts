@@ -108,16 +108,6 @@ export function chunkReply(text: string, maxChunks: number = DEFAULT_MAX_CHUNKS)
     return [...head, tail];
   }
 
-  // Single paragraph — try sentence split. Un URL no se parte aquí: no lleva
-  // espacio tras sus puntos y este split exige \s+ (espacio real).
-  const sentences = trimmed.split(/(?<=[.!?])\s+/).filter(Boolean);
-  if (sentences.length <= 1) return [trimmed];
-
-  // Distribute sentences into <= cap groups
-  const chunks: string[] = [];
-  const perChunk = Math.ceil(sentences.length / cap);
-  for (let i = 0; i < sentences.length; i += perChunk) {
-    chunks.push(sentences.slice(i, i + perChunk).join(" "));
-  }
-  return chunks.slice(0, cap);
+    // Un solo párrafo: se envía en un solo mensaje (no se parte por frases).
+  return [trimmed];
 }
