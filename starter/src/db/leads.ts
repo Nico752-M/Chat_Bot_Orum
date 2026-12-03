@@ -160,6 +160,24 @@ export class LeadsRepo {
     );
   }
 
+  /** Pasa a 'sold' los leads abiertos de esa conversación. Devuelve cuántos cambió. */
+  async markSoldByConversation(conversationId: string): Promise<number> {
+    const r = await this.db.run(
+      "UPDATE leads SET status = 'sold', updated_at = ? WHERE conversation_id = ? AND status IN ('new', 'contacted')",
+      [Date.now(), conversationId],
+    );
+    return r.meta?.changes ?? 0;
+  }
+
+  /** Estados de los leads de una conversación (el más reciente primero). */
+  async statusesByConversation(conversationId: string): Promise<LeadStatus[]> {
+    const rows = await this.db.all<{ status: LeadStatus }>(
+      "SELECT status FROM leads WHERE conversation_id = ? ORDER BY created_at DESC",
+      [conversationId],
+    );
+    return rows.map((r) => r.status);
+  }
+
   async setExported(id: string, target: string, externalId: string): Promise<void> {
     await this.db.run(
       "UPDATE leads SET exported_to = ?, external_id = ?, updated_at = ? WHERE id = ?",

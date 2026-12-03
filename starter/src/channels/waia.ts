@@ -235,8 +235,33 @@ export async function waiaOwnerTakeover(body: WaiaEnvelope, env: Env): Promise<b
   const convs = new ConversationsRepo(new Db(env.DB));
   const conv = await convs.getOrCreate("waia", phone, body.data?.contacts?.[0]?.profile?.name);
   await convs.setPausedUntil(conv.id, Date.now() + (await resolveTakeoverMs(env)));
+  await registrarEcoDelDueno(body, env, conv.id).catch((e) => console.warn("waia echo:", e));
   console.log("waia coexistence: owner replied from app → paused", JSON.stringify({ phone }));
   return true;
+}
+
+// Frases con las que el dueño le confirma el pago al cliente (se comparan sin tildes ni mayúsculas).
+const CONFIRMA_RE =
+  /pago\s+(confirmado|recibido|verificado|aprobado)|(recibimos|confirmamos|verificamos)\s+(tu|su|el)\s+pago|membresia\s+(ya\s+)?(esta\s+)?activ|ya\s+(quedo|esta)\s+(activ|confirmad)/;
+// Si el mensaje trae alguna negación, NO se confirma (evita "aún no vemos tu pago").
+const NIEGA_RE = /\b(no|aun no|todavia no|falta|pendiente|sin)\b/;
+
+/** Guarda lo que el dueño escribió desde su app y, si confirma el pago, marca el lead como 'sold'. */
+async function registrarEcoDelDueno(body: WaiaEnvelope, env: Env, convId: string): Promise<void> {
+  const text = (body.data?.message?.text?.body ?? "").trim();
+  if (!text) return;
+  const db = new Db(env.DB);
+  const { MessagesRepo } = await import("../db/messages");
+  const msgs = new MessagesRepo(db);
+  // Si WAIA devuelve como eco lo que mandó el propio bot, no se guarda como del dueño.
+  const recientes = await msgs.lastN(convId, 8);
+  if (text.length >= 10 && recientes.some((m) => m.role === "assistant" && m.content.includes(text))) return;
+  await msgs.append(convId, "owner", text);
+  const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (CONFIRMA_RE.test(t) && !NIEGA_RE.test(t)) {
+    const { LeadsRepo } = await import("../db/leads");
+    await new LeadsRepo(db).markSoldByConversation(convId);
+  }
 }
 
 /** POST /v1/messages con auth, Idempotency-Key y connectionId. `to` ya va en dígitos. */

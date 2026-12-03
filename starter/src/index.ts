@@ -230,7 +230,20 @@ async function ingestOne(env: Env, msg: IncomingMessage): Promise<void> {
         SETTING_KEYS.ownerWaWindow,
         JSON.stringify({ at: Date.now(), channel: msg.channel }),
       );
-      return; // el dueño no entra al flujo de clientes
+      // Comando del dueño: "confirmado 3001234567" → marca como 'sold' al cliente con ese número.
+      const cmd = /^\s*(?:confirmado|confirmar)\s+\+?([\d\s-]{7,})/i.exec(msg.text ?? "");
+      if (cmd) {
+        const db = new Db(env.DB);
+        const ultimos10 = cmd[1].replace(/\D/g, "").slice(-10);
+        const conv = await db.first<{ id: string }>(
+          "SELECT id FROM conversations WHERE channel = 'waia' AND substr(channel_user_id, -10) = ? ORDER BY last_message_at DESC LIMIT 1",
+          [ultimos10],
+        );
+        if (conv) {
+          const { LeadsRepo } = await import("./db/leads");
+          await new LeadsRepo(db).markSoldByConversation(conv.id);
+        }
+      }
     }
     await agentStub(env, msg.channel, msg.channelUserId).ingest(msg);
   } catch (e) {

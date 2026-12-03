@@ -19,6 +19,7 @@ import type { Tier } from "./upgrade/modelSelector";
 import { dateAnchorBlock } from "./time/dateAnchor";
 import { monthIaCostUsd, applyBudgetGuard } from "./budget";
 import { CustomerFactsRepo } from "./db/facts";
+import { LeadsRepo } from "./db/leads";
 import { createModel } from "./llm/provider";
 import { costOfUsage } from "./pricing";
 import { recordIaUsage } from "./db/ia-usage";
@@ -782,6 +783,20 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       }
     } catch (e) {
       console.warn("[SupportAgent] customer facts lookup failed:", e);
+    }
+
+    // Estado de pago: si el dueño ya confirmó al cliente, el bot no vuelve a pedir datos ni pago.
+    try {
+      const estados = await new LeadsRepo(db).statusesByConversation(convId);
+      if (estados.includes("sold")) {
+        system.push({
+          role: "system",
+          content:
+            "<estado_cliente>El dueño ya CONFIRMÓ el pago de este cliente. No le pidas de nuevo datos ni pago, no uses captureLead otra vez y no digas que su pago está pendiente. Si pregunta por su membresía, dile que ya quedó confirmada y que cualquier duda la atiende una persona de Orum.</estado_cliente>",
+        });
+      }
+    } catch (e) {
+      console.warn("[SupportAgent] lead status lookup failed:", e);
     }
 
     // Canal de la conversación (bloque chico, sin caché): el playbook puede
