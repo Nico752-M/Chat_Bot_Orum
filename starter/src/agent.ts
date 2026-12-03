@@ -44,7 +44,8 @@ const FILE_RECEIVED_REPLY =
 // mande 15 notificaciones seguidas. Mismo espíritu que HOT_PUSH_THROTTLE_MS
 // en db/leads.ts, pero por-conversación vía estado del DO (ver lastMessagePushAt).
 const MESSAGE_PUSH_THROTTLE_MS = 2 * 60 * 1000;
-// Preview del mensaje del cliente en el push: recortado, NUNCA el transcript
+// ORUM: si el cliente vuelve después de este tiempo sin escribir, se le da la bienvenida otra vez.
+const REGRESO_MS = 60 * 1000;// Preview del mensaje del cliente en el push: recortado, NUNCA el transcript
 // completo — mismo largo que usa el preview de la lista de conversaciones
 // (api-inbox.ts GET /conversations).
 const MESSAGE_PUSH_PREVIEW_LEN = 140;
@@ -157,6 +158,8 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     // nota de voz, no "(audio)".
     const media = await this.processMedia(payload, db, conv.id);
     const { processedText, hasImage } = media;
+    // ORUM: una imagen casi siempre es el comprobante: se avisa a una persona (el bot no lo revisa).
+    if (hasImage) await this.handleIncomingImage(db, conv);
 
     // Conversación en pausa (un humano tomó el control): el bot se calla, pero el
     // mensaje del cliente DEBE registrarse — si no, nunca aparece en el panel y el
@@ -485,6 +488,33 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
    * no quede en visto. NO se pausa el bot: si el archivo venía con una pregunta
    * escrita, el bot igual la responde.
    */
+
+    /**
+   * ORUM: el cliente mandó una imagen (normalmente el comprobante de pago). El bot NO la
+   * verifica: se crea un ticket para que una persona de Orum la revise en el hilo.
+   */
+  private async handleIncomingImage(db: Db, conv: { id: string }): Promise<void> {
+    try {
+      const abierto = await db.first<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM tickets WHERE conversation_id = ? AND status != 'resolved'",
+        [conv.id],
+      );
+      if ((abierto?.n ?? 0) === 0) {
+        const { createHandoffTicket } = await import("./tools/handoffHuman");
+        await createHandoffTicket(this.env, {
+          conversationId: conv.id,
+          reason: "comprobante de pago",
+          summary:
+            "El cliente envió una imagen (probablemente el comprobante de pago). El bot no la revisa: " +
+            "revísala en el hilo y confirma el ingreso en la cuenta bancaria.",
+          category: "billing",
+        });
+      }
+    } catch (e) {
+      console.error("[ingest] no se pudo escalar el comprobante:", e);
+    }
+  }
+
   private async handleIncomingFile(
     db: Db,
     conv: { id: string; channel: string; channel_user_id: string },
@@ -585,7 +615,17 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     if (lastUserMsg) {
       const { stripMediaMarkers } = await import("./lib/media-markers");
       // Los marcadores son contabilidad interna: el modelo ve el texto limpio.
-      const cleanText = stripMediaMarkers(lastUserMsg.content);
+      let cleanText = stripMediaMarkers(lastUserMsg.content);
+      // ORUM: el cliente vuelve tras más de 24 h sin escribir → bienvenida completa otra vez.
+      const previoUser = history.slice(0, -1).reverse().find((m) => m.role === "user");
+      if (previoUser && lastUserMsg.created_at - previoUser.created_at > REGRESO_MS) {
+        cleanText +=
+          "\n\n[AVISO DEL SISTEMA, el cliente NO lo ve: pasaron más de 24 horas desde su último mensaje. " +
+          "Trátalo como una conversación nueva y responde con la BIENVENIDA exacta (los dos mensajes), " +
+          "aunque el historial muestre que ya conversaron. Única excepción: si este mensaje es un comprobante " +
+          "de pago o continúa un trámite de compra o renovación que quedó pendiente, NO repitas la bienvenida " +
+          "y sigue con ese trámite.]";
+      }
       const imgMatch = lastUserMsg.content.match(/\[IMAGE_URL: (.+?)\]/);
       if (imgMatch && isPro(this.env)) {
         // El token se enmascaró al guardar; vuelve solo aquí, para bajar el
