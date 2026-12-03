@@ -13,6 +13,7 @@ export interface Comercio {
   beneficio: string; // tal como está en el directorio
   dias: string; // texto original de la columna Días ("?" = la página no lo trae)
   id?: string; // id en cluborum.com (solo en datos que vienen de la página)
+  franja?: string; // des, alm, cena, tarde, bar (viene de config.local.ts)
 }
 
 export type TipoBeneficio = "descuentos" | "2x1" | "obsequios" | "precios_especiales" | "todos";
@@ -47,6 +48,7 @@ export function parseDirectorio(texto: string): Comercio[] {
       categoria,
       beneficio: partes[1] ?? "",
       dias: partes[2] ?? "T", // sin columna de días = todos los días
+      franja: partes[3] ?? "",
     });
   }
   return out;
@@ -57,8 +59,26 @@ let vivo: { lista: Comercio[]; en: number } | null = null;
 let ultimoIntento = 0;
 const CACHE_MS = 10 * 60 * 1000;
 
+/**
+ * La página trae nombre, categoría y beneficio, pero no días ni franjas. Se
+ * completan desde config.local.ts cuando el nombre coincide (igual o contenido).
+ */
+function enriquecer(lista: Comercio[]): Comercio[] {
+  const base = parseDirectorio(businessConfig.customFields.comercios ?? "");
+  return lista.map((c) => {
+    const n = norm(c.nombre);
+    const m =
+      base.find((b) => norm(b.nombre) === n) ??
+      base.find((b) => {
+        const bn = norm(b.nombre);
+        return bn.length >= 5 && (n.includes(bn) || bn.includes(n));
+      });
+    return m ? { ...c, dias: c.dias === "?" ? m.dias : c.dias, franja: m.franja } : c;
+  });
+}
+
 export function directorioOrum(): Comercio[] {
-  return vivo?.lista ?? parseDirectorio(businessConfig.customFields.comercios ?? "");
+  return vivo ? enriquecer(vivo.lista) : parseDirectorio(businessConfig.customFields.comercios ?? "");
 }
 
 /** Lee una tarjeta: "Nombre\nCategoría (sub) · Ciudad\nBeneficio:\n20%". */
@@ -223,7 +243,19 @@ export interface FiltroComercios {
   categoria?: string;
   nombre?: string;
   dia?: string;
+  franja?: string; // desayuno | almuerzo | cena | tarde | bar
   incluirDias?: boolean;
+}
+
+/** "desayunar" / "desayuno" -> des, "almorzar" -> alm, etc. */
+export function codigoFranja(franja: string): string {
+  const f = norm(franja);
+  if (f.startsWith("desay")) return "des";
+  if (f.startsWith("almu") || f.startsWith("almo")) return "alm";
+  if (f.startsWith("cen")) return "cena";
+  if (/^(tard|cafe|postre|merienda|onces)/.test(f)) return "tarde";
+  if (/^(bar|noche|trago|rumba)/.test(f)) return "bar";
+  return "";
 }
 
 const ALIAS_CATEGORIA: Record<string, string> = {
@@ -251,7 +283,9 @@ export function filtrarComercios(lista: Comercio[], f: FiltroComercios, ahora: D
   const cat = f.categoria ? norm(f.categoria) : "";
   const catKey = ALIAS_CATEGORIA[cat] ?? cat.toUpperCase();
   const nombre = f.nombre ? norm(f.nombre) : "";
+  const fr = f.franja ? codigoFranja(f.franja) : "";
   return lista.filter((c) => {
+    if (fr && !(c.franja ?? "").split(",").map((s) => s.trim()).includes(fr)) return false;
     if (!coincideTipo(c, tipo)) return false;
     if (cat && !norm(c.categoria).includes(norm(catKey)) && !norm(etiquetaCategoria(c.categoria)).includes(cat)) return false;
     if (nombre && !norm(c.nombre).includes(nombre)) return false;
@@ -319,7 +353,7 @@ export function consultarComercios(f: ConsultaComercios, ahora: Date = new Date(
   const lista = directorioOrum();
   const total = lista.length;
   const nombre = f.nombre?.trim();
-  const sinFiltro = !nombre && !f.categoria?.trim() && !f.dia?.trim() && (!f.tipo || f.tipo === "todos");
+  const sinFiltro = !nombre && !f.categoria?.trim() && !f.dia?.trim() && !f.franja?.trim() && (!f.tipo || f.tipo === "todos");
 
   if (f.verTodos && sinFiltro) {
     return (

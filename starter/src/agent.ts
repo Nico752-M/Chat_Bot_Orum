@@ -45,7 +45,7 @@ const FILE_RECEIVED_REPLY =
 // en db/leads.ts, pero por-conversación vía estado del DO (ver lastMessagePushAt).
 const MESSAGE_PUSH_THROTTLE_MS = 2 * 60 * 1000;
 // ORUM: si el cliente vuelve después de este tiempo sin escribir, se le da la bienvenida otra vez.
-const REGRESO_MS = 60 * 1000;// Preview del mensaje del cliente en el push: recortado, NUNCA el transcript
+const REGRESO_MS = 24 * 60 * 60 * 1000;// Preview del mensaje del cliente en el push: recortado, NUNCA el transcript
 // completo — mismo largo que usa el preview de la lista de conversaciones
 // (api-inbox.ts GET /conversations).
 const MESSAGE_PUSH_PREVIEW_LEN = 140;
