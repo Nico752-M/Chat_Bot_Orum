@@ -43,6 +43,7 @@ export const SETTING_KEYS = {
   monthlyBudget: "monthly_budget", // USD cap for monthly AI spend; empty = no cap
   learnedLessons: "learned_lessons", // JSON array of rules distilled from owner takeovers
   twilioHandoffContentSid: "twilio_handoff_content_sid", // HSM del aviso de handoff (fallback del secret)
+  ownerWaWindow: "owner_wa_window", // JSON {at, channel}: último mensaje del dueño al bot
   autonomyLevel: "autonomy_level",
   boostMode: "boost_mode", // switch "modo evento": on = la persona ":boost" manda sobre canal y global // flywheel: manual (default) | copilot (auto-aplica lo seguro de noche)
   // BYO-LLM (dashboard "Modelo de IA"): the owner plugs their own provider,

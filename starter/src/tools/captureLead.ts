@@ -84,15 +84,14 @@ export function captureLeadTool(
       // Aviso interno al responsable (nunca llega al cliente).
       if (env.TELEGRAM_BOT_TOKEN && env.OWNER_TELEGRAM_CHAT_ID) {
         await messageOwner(env, {
-          heading: "Nuevo interesado en ORUM",
+          heading: `👋 ${name} quiere la membresía ${plan} de ORUM`,
           body: [
-            `Nombre: ${name}`,
-            `Teléfono: ${phone}`,
-            `Cédula: ${cedula}`,
-            `Correo: ${email}`,
-            `Plan: ${plan}`,
-            `Interés: ${intent}`,
-            `Lead ID: ${leadId}`,
+            `Ya dejó sus datos para afiliarse:`,
+            `📞 ${phone}`,
+            `🪪 Cédula ${cedula}`,
+            `✉️ ${email}`,
+            ``,
+            `Está pendiente de que confirmes su pago. Cuando lo veas en el banco, actívale la membresía.`,
           ].join("\n"),
         });
       }

@@ -225,6 +225,13 @@ async function ingestOne(env: Env, msg: IncomingMessage): Promise<void> {
       const { seenBefore } = await import("./db/dedup");
       if (await seenBefore(new Db(env.DB), msg.providerMessageId)) return; // reenvío duplicado
     }
+    if (msg.channel !== "twilio" && env.OWNER_AGENT !== "off" && isOwner(msg.channelUserId, env.OWNER_WA_NUMBER)) {
+      await new SettingsRepo(new Db(env.DB)).set(
+        SETTING_KEYS.ownerWaWindow,
+        JSON.stringify({ at: Date.now(), channel: msg.channel }),
+      );
+      return; // el dueño no entra al flujo de clientes
+    }
     await agentStub(env, msg.channel, msg.channelUserId).ingest(msg);
   } catch (e) {
     console.error(`ingest ${msg.channel}:`, e);

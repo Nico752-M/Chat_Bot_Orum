@@ -9,6 +9,9 @@ import { selfOrigin } from "../lib/self-origin";
 import { isPro } from "../config";
 import { dispatchMobilePush } from "../mobile-push";
 import { renderPush } from "../lib/push-templates";
+import { waiaAdapter } from "../channels/waia";
+import { ycloudAdapter } from "../channels/ycloud";
+import { whatsappAdapter } from "../channels/whatsapp";
 
 export interface HandoffTicketInput {
   conversationId: string | null;
@@ -249,7 +252,7 @@ export async function notifyOwner(env: Env, notice: HandoffNotice): Promise<void
           body: JSON.stringify({
             chat_id: env.OWNER_TELEGRAM_CHAT_ID,
             text:
-              `🚨 Nuevo ticket [${notice.reason}]\n${notice.summary}\n\nVer: ${ticketUrl}`,
+              `💬 Un cliente necesita que lo atiendas (${notice.reason}).\n\n${notice.summary}\n\nPuedes responderle aquí: ${ticketUrl}`,
           }),
         },
       );
@@ -257,6 +260,8 @@ export async function notifyOwner(env: Env, notice: HandoffNotice): Promise<void
       console.error("[notifyOwner] telegram failed:", e);
     }
   }
+
+  await sendOwnerWa(env, `🚨 Nuevo ticket [${notice.reason}]\n${notice.summary}\n\nVer: ${ticketUrl}`);
 
   // --- Twilio WhatsApp via approved Content Template (optional) --------------
   // A business-initiated WhatsApp message outside a 24h session window REQUIRES
@@ -299,5 +304,23 @@ export async function notifyOwner(env: Env, notice: HandoffNotice): Promise<void
     } catch (e) {
       console.error("[notifyOwner] twilio template failed:", e);
     }
+  }
+}
+
+async function sendOwnerWa(env: Env, text: string): Promise<void> {
+  if (!env.OWNER_WA_NUMBER) return;
+  try {
+    const { SettingsRepo, SETTING_KEYS } = await import("../db/settings");
+    const raw = await new SettingsRepo(new Db(env.DB)).get(SETTING_KEYS.ownerWaWindow);
+    const w = raw ? (JSON.parse(raw) as { at: number; channel: string }) : null;
+    if (!w || Date.now() - w.at > 23 * 3600_000) return; // ventana cerrada: solo Telegram
+    const adapter =
+      w.channel === "waia" ? waiaAdapter : w.channel === "ycloud" ? ycloudAdapter : whatsappAdapter;
+    await adapter.sendReply(
+      { channel: w.channel as any, channelUserId: env.OWNER_WA_NUMBER, chunks: [text] },
+      env,
+    );
+  } catch (e) {
+    console.error("[notifyOwner] whatsapp libre failed:", e);
   }
 }

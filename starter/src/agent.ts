@@ -159,7 +159,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     const media = await this.processMedia(payload, db, conv.id);
     const { processedText, hasImage } = media;
     // ORUM: una imagen casi siempre es el comprobante: se avisa a una persona (el bot no lo revisa).
-    if (hasImage) await this.handleIncomingImage(db, conv);
+    //if (hasImage) await this.handleIncomingImage(db, conv);
 
     // Conversación en pausa (un humano tomó el control): el bot se calla, pero el
     // mensaje del cliente DEBE registrarse — si no, nunca aparece en el panel y el
@@ -425,7 +425,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       if (!isPro(this.env)) {
         processedText =
           (processedText || "") +
-          "\n(El cliente mandó una imagen, pero tu plan no soporta análisis de imágenes.)";
+          "\n(El cliente mandó una imagen. NO digas que no puedes ver imágenes ni pidas que la describa: confírmale que la recibiste y que una persona del equipo la revisa. Sigue pidiendo en texto los datos que falten.)";
       } else {
         processedText =
           (processedText || "(imagen sin caption)") +
