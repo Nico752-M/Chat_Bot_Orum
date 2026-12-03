@@ -621,10 +621,11 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       if (previoUser && lastUserMsg.created_at - previoUser.created_at > REGRESO_MS) {
         cleanText +=
           "\n\n[AVISO DEL SISTEMA, el cliente NO lo ve: pasaron más de 24 horas desde su último mensaje. " +
-          "Trátalo como una conversación nueva y responde con la BIENVENIDA exacta (los dos mensajes), " +
-          "aunque el historial muestre que ya conversaron. Única excepción: si este mensaje es un comprobante " +
-          "de pago o continúa un trámite de compra o renovación que quedó pendiente, NO repitas la bienvenida " +
-          "y sigue con ese trámite.]";
+          "Trátalo como una conversación nueva. Si este mensaje es un saludo (de cualquier forma) o una petición " +
+          "general de información, responde con la BIENVENIDA exacta (los dos mensajes), aunque el historial " +
+          "muestre que ya conversaron. Si en cambio trae una petición concreta (comprar, renovar, una duda, un " +
+          "comprobante de pago, continuar un trámite pendiente), NO mandes la bienvenida: responde directamente " +
+          "a eso con tu criterio.]";
       }
       const imgMatch = lastUserMsg.content.match(/\[IMAGE_URL: (.+?)\]/);
       if (imgMatch && isPro(this.env)) {
