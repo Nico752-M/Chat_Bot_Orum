@@ -194,6 +194,8 @@ export async function messageOwner(
     }
   }
 
+  await sendOwnerWa(env, `${msg.heading}\n${msg.body}${msg.url ? `\n\n${msg.url}` : ""}`);
+
   if (mail) {
     try {
       const resend = new Resend(env.RESEND_API_KEY);
@@ -261,7 +263,7 @@ export async function notifyOwner(env: Env, notice: HandoffNotice): Promise<void
     }
   }
 
-  await sendOwnerWa(env, `🚨 Nuevo ticket [${notice.reason}]\n${notice.summary}\n\nVer: ${ticketUrl}`);
+  await sendOwnerWa(env, `💬 Un cliente necesita que lo atiendas (${notice.reason}).\n\n${notice.summary}\n\nPuedes responderle aquí: ${ticketUrl}`);
 
   // --- Twilio WhatsApp via approved Content Template (optional) --------------
   // A business-initiated WhatsApp message outside a 24h session window REQUIRES
