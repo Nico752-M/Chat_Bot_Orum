@@ -160,7 +160,7 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
     const media = await this.processMedia(payload, db, conv.id);
     const { processedText, hasImage } = media;
     // ORUM: una imagen casi siempre es el comprobante: se avisa a una persona (el bot no lo revisa).
-    //if (hasImage) await this.handleIncomingImage(db, conv);
+    if (hasImage) await this.handleIncomingImage(db, conv);
 
     // Conversación en pausa (un humano tomó el control): el bot se calla, pero el
     // mensaje del cliente DEBE registrarse — si no, nunca aparece en el panel y el
@@ -502,11 +502,18 @@ export class SupportAgent extends Agent<Env, SupportAgentState> {
       );
       if ((abierto?.n ?? 0) === 0) {
         const { createHandoffTicket } = await import("./tools/handoffHuman");
+        const quien = await db.first<{ display_name: string | null; channel: string; channel_user_id: string }>(
+          "SELECT display_name, channel, channel_user_id FROM conversations WHERE id = ?",
+          [conv.id],
+        );
+        const cliente = quien
+          ? `${quien.display_name ?? "Sin nombre"} (${quien.channel} ${quien.channel_user_id})`
+          : "un cliente";
         await createHandoffTicket(this.env, {
           conversationId: conv.id,
           reason: "comprobante de pago",
           summary:
-            "El cliente envió una imagen (probablemente el comprobante de pago). El bot no la revisa: " +
+            `Cliente: ${cliente}. Envió una imagen (probablemente el comprobante de pago). El bot no la revisa: ` +
             "revísala en el hilo y confirma el ingreso en la cuenta bancaria.",
           category: "billing",
         });

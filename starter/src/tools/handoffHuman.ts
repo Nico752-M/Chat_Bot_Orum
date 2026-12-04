@@ -69,7 +69,48 @@ export async function createHandoffTicket(
   // and, because this is a business-INITIATED message outside any 24h
   // session window, MUST use a pre-approved Content Template (HSM) — free
   // text would be rejected by WhatsApp. Both are best-effort.
-  await notifyOwner(env, { reason, summary, ticketId });
+  // Datos del cliente (si ya los dio) para que el aviso salga completo y ordenado.
+  let resumenAviso = summary;
+  if (conversationId) {
+    try {
+      const c = await db.first<{ display_name: string | null; channel: string; channel_user_id: string }>(
+        "SELECT display_name, channel, channel_user_id FROM conversations WHERE id = ?",
+        [conversationId],
+      );
+      const l = await db.first<{ name: string | null; contact: string | null; metadata: string | null }>(
+        "SELECT name, contact, metadata FROM leads WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 1",
+        [conversationId],
+      );
+      const m = l?.metadata
+        ? (JSON.parse(l.metadata) as { plan?: string; cedula?: string; email?: string; telefono?: string })
+        : {};
+      const datos = [
+        `👤 ${l?.name ?? (c?.display_name && c.display_name.replace(/[^\p{L}\p{N}]/gu, "").length > 1 ? c.display_name : "Sin nombre")}`,
+        l?.contact || m.telefono ? `📞 ${l?.contact ?? m.telefono}` : "",
+        m.cedula ? `🪪 Cédula ${m.cedula}` : "",
+        m.email ? `✉️ ${m.email}` : "",
+        m.plan ? `📋 Plan ${m.plan}` : "",
+        c ? `💬 ${c.channel} ${c.channel_user_id}` : "",
+      ].filter(Boolean);
+      const msgs = await db.all<{ content: string }>(
+        "SELECT content FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY created_at DESC LIMIT 10",
+        [conversationId],
+      );
+      const escrito = msgs
+        .reverse()
+        .map((x) => `• ${x.content.replace(/\s+/g, " ").slice(0, 160)}`)
+        .join("\n");
+      resumenAviso = [
+        ...datos,
+        "",
+        `📝 ${summary}`,
+        ...(escrito ? ["", "🗒️ Lo que escribió el cliente:", escrito] : []),
+      ].join("\n");
+    } catch {
+      // si algo falla, se manda el resumen simple
+    }
+  }
+  await notifyOwner(env, { reason, summary: resumenAviso, ticketId });
 
   // Ping a la app móvil (Forja Inbox) — mismo espíritu que notifyOwner: aviso
   // best-effort; el ticket ya está a salvo en D1 + panel.
@@ -254,7 +295,7 @@ export async function notifyOwner(env: Env, notice: HandoffNotice): Promise<void
           body: JSON.stringify({
             chat_id: env.OWNER_TELEGRAM_CHAT_ID,
             text:
-              `💬 Un cliente necesita que lo atiendas (${notice.reason}).\n\n${notice.summary}\n\nPuedes responderle aquí: ${ticketUrl}`,
+              `💬 Un cliente necesita que lo atiendas (${notice.reason}).\n\n${notice.summary}`,
           }),
         },
       );

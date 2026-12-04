@@ -245,6 +245,15 @@ async function ingestOne(env: Env, msg: IncomingMessage): Promise<void> {
         }
       }
     }
+    const esDuenoTelegram =
+      msg.channel === "telegram" &&
+      !!env.OWNER_TELEGRAM_CHAT_ID &&
+      String(msg.channelUserId) === String(env.OWNER_TELEGRAM_CHAT_ID);
+    if (esDuenoTelegram || (msg.channel !== "twilio" && env.OWNER_AGENT !== "off" && isOwner(msg.channelUserId, env.OWNER_WA_NUMBER))) {
+      const { responderAlDueno } = await import("../member/panel-dueno");
+      await responderAlDueno(env, msg);
+      return;
+    }
     await agentStub(env, msg.channel, msg.channelUserId).ingest(msg);
   } catch (e) {
     console.error(`ingest ${msg.channel}:`, e);
@@ -255,6 +264,15 @@ async function routeToAgent(c: { req: { raw: Request }; env: Env; text: (t: stri
   try {
     const env = c.env;
     const msg = await adapter.parseIncoming(c.req.raw, env);
+    if (
+      msg.channel === "telegram" &&
+      env.OWNER_TELEGRAM_CHAT_ID &&
+      String(msg.channelUserId) === String(env.OWNER_TELEGRAM_CHAT_ID)
+    ) {
+      const { responderAlDueno } = await import("../member/panel-dueno");
+      await responderAlDueno(env, msg);
+      return c.text("ok", 200);
+    }
     const stub = agentStub(env, msg.channel, msg.channelUserId);
     // Call the agent directly via RPC. Do NOT use stub.fetch(): the `agents` SDK
     // intercepts the Durable Object fetch and expects partyserver namespace/room

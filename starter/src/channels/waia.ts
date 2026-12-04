@@ -174,7 +174,20 @@ export async function parseWaiaEvent(
   const m = body.data?.message;
   if (!m) return [];
   const from = normPhone(m.from);
-  if (!from) return [];
+  if (!from) {
+    // Solo nombres de campos, nunca el texto del cliente.
+    console.warn(
+      "waia drop: mensaje sin 'from' utilizable",
+      JSON.stringify({
+        evType: body.type,
+        msgType: m.type,
+        msgKeys: Object.keys(m),
+        dataKeys: Object.keys(body.data ?? {}),
+        contactKeys: Object.keys(body.data?.contacts?.[0] ?? {}),
+      }),
+    );
+    return [];
+  }
 
   let text: string | undefined;
   let audioUrl: string | undefined;
@@ -193,7 +206,8 @@ export async function parseWaiaEvent(
     fileUrl = (await signedMediaUrl(m.document.id, env, origin)) ?? undefined;
     text = m.document.caption || undefined;
   } else {
-    return []; // video/location/… no soportados aún
+        console.warn("waia drop: tipo no soportado", JSON.stringify({ msgType: m.type }));
+    return [];
   }
 
   if (!text && !audioUrl && !imageUrl && !fileUrl) return [];
@@ -231,7 +245,10 @@ export async function parseWaiaEvent(
 export async function waiaOwnerTakeover(body: WaiaEnvelope, env: Env): Promise<boolean> {
   if (body.type !== "message.echo") return false;
   const phone = normPhone(body.data?.message?.to);
-  if (!phone) return false;
+    if (!phone) {
+    console.warn("waia echo drop: sin 'to'", JSON.stringify({ msgKeys: Object.keys(body.data?.message ?? {}) }));
+    return false;
+  }
   const convs = new ConversationsRepo(new Db(env.DB));
   const conv = await convs.getOrCreate("waia", phone, body.data?.contacts?.[0]?.profile?.name);
   await convs.setPausedUntil(conv.id, Date.now() + (await resolveTakeoverMs(env)));
@@ -246,6 +263,29 @@ const CONFIRMA_RE =
 // Si el mensaje trae alguna negación, NO se confirma (evita "aún no vemos tu pago").
 const NIEGA_RE = /\b(no|aun no|todavia no|falta|pendiente|sin)\b/;
 
+/** Decide con IA si el mensaje del dueño confirma un pago o activa/renueva una membresía, sin importar las palabras. Si la IA falla, usa las frases fijas. */
+async function duenoConfirmaPago(text: string, env: Env): Promise<boolean> {
+  try {
+    const { workModel } = await import("../llm/work-model");
+    const llm = await workModel(env, "fast", "trabajo");
+    const r = await llm.generate({
+      system:
+        "Eres un clasificador. Recibes un mensaje que el dueño de ORUM le escribió a un cliente por WhatsApp. " +
+        "Responde SOLO una palabra: SI si el mensaje confirma que el pago ya fue recibido o verificado, " +
+        "o que la membresía quedó activada o renovada, o que se activará o renovará porque el pago ya se confirmó. " +
+        "Responde NO en cualquier otro caso: pide el comprobante, dice que aún no ve el pago, pide datos, saluda o es otra cosa.",
+      prompt: text.slice(0, 600),
+      maxOutputTokens: 5,
+    });
+    const r1 = r.text.trim().toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return r1.startsWith("SI");
+  } catch (e) {
+    console.warn("waia: clasificador de confirmación falló, uso frases fijas:", e);
+    const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return CONFIRMA_RE.test(t) && !NIEGA_RE.test(t);
+  }
+}
+
 /** Guarda lo que el dueño escribió desde su app y, si confirma el pago, marca el lead como 'sold'. */
 async function registrarEcoDelDueno(body: WaiaEnvelope, env: Env, convId: string): Promise<void> {
   const text = (body.data?.message?.text?.body ?? "").trim();
@@ -257,8 +297,7 @@ async function registrarEcoDelDueno(body: WaiaEnvelope, env: Env, convId: string
   const recientes = await msgs.lastN(convId, 8);
   if (text.length >= 10 && recientes.some((m) => m.role === "assistant" && m.content.includes(text))) return;
   await msgs.append(convId, "owner", text);
-  const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  if (CONFIRMA_RE.test(t) && !NIEGA_RE.test(t)) {
+  if (await duenoConfirmaPago(text, env)) {
     const { LeadsRepo } = await import("../db/leads");
     await new LeadsRepo(db).markSoldByConversation(convId);
   }
