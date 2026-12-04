@@ -165,3 +165,7 @@ crons = ["0 3 * * *"]  # daily 3am UTC: purge old messages
 # Set it with: wrangler secret put DASHBOARD_PASSWORD
 
 
+
+# Logs persistentes: se pueden buscar después en el panel de Cloudflare (Workers > Logs).
+[observability]
+enabled = true

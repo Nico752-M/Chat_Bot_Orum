@@ -27,6 +27,8 @@ import { resolveTakeoverMs } from "../db/settings";
 
 const WAIA_BASE = "https://api.waiaconnect.com/v1";
 const MEDIA_TTL_MS = 10 * 60 * 1000; // la URL firmada del proxy vive 10 min
+/** Prefijo del channelUserId de clientes sin número: NUNCA se les envía por la API. */
+const SIN_NUMERO = "sinnumero:";
 const SIG_TOLERANCE_S = 5 * 60; // ±5 min de tolerancia para el timestamp de la firma
 
 interface WaiaMedia {
@@ -60,6 +62,20 @@ export interface WaiaEnvelope {
     message?: WaiaMessage;
     contacts?: WaiaContact[];
   };
+}
+
+/** Forma de un objeto para logs: conserva claves, enmascara strings (5 primeros + largo) y omite textos. */
+function maskShape(v: unknown, key = "", depth = 0): unknown {
+  if (v == null || typeof v !== "object") {
+    if (typeof v === "string") {
+      if (key === "body" || key === "caption") return `<texto ${v.length}>`;
+      return `${v.slice(0, 5)}…(${v.length})`;
+    }
+    return v;
+  }
+  if (depth > 4) return "<…>";
+  if (Array.isArray(v)) return v.slice(0, 3).map((x) => maskShape(x, key, depth + 1));
+  return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskShape(x, k, depth + 1)]));
 }
 
 /** Número → solo dígitos, para un channelUserId estable entre recibir y enviar. */
@@ -173,17 +189,21 @@ export async function parseWaiaEvent(
   if (body.type && body.type !== "message.received") return [];
   const m = body.data?.message;
   if (!m) return [];
-  const from = normPhone(m.from);
+  // Solo un número real. Un identificador tipo "CO.1349…" (BSUID) NO se convierte a dígitos:
+  // inventaría un teléfono y la respuesta iría a un destino equivocado.
+  const from = /^[+\d\s()-]+$/.test(m.from ?? "") ? normPhone(m.from) : "";
   if (!from) {
-    // Solo nombres de campos, nunca el texto del cliente.
+    // Sin 'from' numérico (p. ej. cliente con nombre de usuario). Se registra la FORMA del
+    // evento para ver dónde viene el identificador: nombres de campo + valor enmascarado
+    // (primeros 5 caracteres y largo). Nunca el texto del cliente ni números completos.
     console.warn(
       "waia drop: mensaje sin 'from' utilizable",
       JSON.stringify({
         evType: body.type,
         msgType: m.type,
-        msgKeys: Object.keys(m),
+        message: maskShape(m),
+        contacts: maskShape(body.data?.contacts),
         dataKeys: Object.keys(body.data ?? {}),
-        contactKeys: Object.keys(body.data?.contacts?.[0] ?? {}),
       }),
     );
     return [];
@@ -235,6 +255,74 @@ export async function parseWaiaEvent(
       providerMessageId: body.id || m.id,
     },
   ];
+}
+
+/**
+ * Cliente SIN número (nombre de usuario): WAIA no documenta cómo responderle, así que el bot
+ * NO contesta. Se guarda el mensaje en una conversación PAUSADA (se ve en el panel) y se
+ * avisa al dueño para que responda desde la app de WhatsApp Business. Devuelve true si guardó.
+ */
+export async function waiaGuardarSinNumero(body: WaiaEnvelope, env: Env): Promise<boolean> {
+  if (body.type && body.type !== "message.received") return false;
+  const m = body.data?.message as (WaiaMessage & Record<string, unknown>) | undefined;
+  if (!m) return false;
+  if (/^[+\d\s()-]+$/.test(m.from ?? "") && normPhone(m.from)) return false; // sí trae número
+  const db = new Db(env.DB);
+  if (body.id) {
+    const { seenBefore } = await import("../db/dedup");
+    if (await seenBefore(db, body.id)) return true; // reenvío duplicado
+  }
+  const c = body.data?.contacts?.[0] as Record<string, unknown> | undefined;
+  const cand = [m.from, m.from_user_id, m.user_id, c?.user_id, c?.wa_id, c?.username].find(
+    (v) => typeof v === "string" && v.trim(),
+  ) as string | undefined;
+  const userId = `${SIN_NUMERO}${cand ? cand.trim() : (body.id ?? crypto.randomUUID())}`;
+  const nombre = (c?.profile as { name?: string } | undefined)?.name;
+  const convs = new ConversationsRepo(db);
+  const conv = await convs.getOrCreate("waia", userId, nombre);
+  await convs.setPausedUntil(conv.id, Date.now() + 365 * 24 * 3600_000);
+  const texto = m.text?.body?.trim() || `[${m.type ?? "mensaje"}]`;
+  const { MessagesRepo } = await import("../db/messages");
+  await new MessagesRepo(db).append(conv.id, "user", texto);
+  const { messageOwner } = await import("../tools/handoffHuman");
+  await messageOwner(env, {
+    heading: "💬 Escribió un cliente sin número",
+    body:
+      `${nombre ? nombre + ": " : ""}${texto.slice(0, 200)}\n\n` +
+      "El bot no puede responderle (usa nombre de usuario). Contéstale desde la app de WhatsApp Business.",
+  }).catch((e) => console.warn("waia sin número: aviso falló:", e));
+  await probarRespuestaSinNumero(env, cand);
+  console.warn("waia sin número: guardado y avisado", JSON.stringify({ conv: conv.id }));
+  return true;
+}
+
+/**
+ * PRUEBA: intenta responderle a un cliente sin número mandando el identificador tal cual
+ * llegó (sin pasarlo a dígitos) en `to`. Si WAIA lo rechaza no se envía nada; el log
+ * "waia prueba sin número" deja el código y el motivo exacto para saber si se puede.
+ */
+async function probarRespuestaSinNumero(env: Env, rawId: string | undefined): Promise<void> {
+  if (!rawId || !env.WAIA_API_KEY || !env.WAIA_CONNECTION_ID) return;
+  try {
+    const res = await fetch(`${WAIA_BASE}/messages`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${env.WAIA_API_KEY}`,
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({
+        connectionId: env.WAIA_CONNECTION_ID,
+        to: rawId,
+        type: "text",
+        text: { body: "Hola 👋 Recibimos tu mensaje. En unos minutos te atendemos." },
+      }),
+    });
+    const detalle = (await res.text().catch(() => "")).slice(0, 300);
+    console.warn("waia prueba sin número:", JSON.stringify({ status: res.status, ok: res.ok, detalle }));
+  } catch (e) {
+    console.warn("waia prueba sin número: error de red", e);
+  }
 }
 
 /**
@@ -305,6 +393,7 @@ async function registrarEcoDelDueno(body: WaiaEnvelope, env: Env, convId: string
 
 /** POST /v1/messages con auth, Idempotency-Key y connectionId. `to` ya va en dígitos. */
 function postMessage(env: Env, to: string, payload: Record<string, unknown>): Promise<Response> {
+  if (to.startsWith(SIN_NUMERO)) throw new Error("WAIA: cliente sin número, no se puede responder por la API.");
   return fetch(`${WAIA_BASE}/messages`, {
     method: "POST",
     headers: {

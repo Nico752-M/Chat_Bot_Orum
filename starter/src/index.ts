@@ -15,7 +15,7 @@ import { serveOutboundMedia } from "./media/outbound";
 import { parseKapsoEvents, verifyKapsoSignature, kapsoOwnerTakeover, normalizeKapsoEvents } from "./channels/kapso";
 import { parseZernioEvents, verifyZernioSignature, normalizeZernioEvents, rememberZernioCtx } from "./channels/zernio";
 import { parseYCloudEvents, verifyYCloudSignature, ycloudOwnerTakeover, normalizeYCloudEvents, serveYCloudMedia } from "./channels/ycloud";
-import { parseWaiaEvent, verifyWaiaSignature, waiaOwnerTakeover, serveWaiaMedia, type WaiaEnvelope } from "./channels/waia";
+import { parseWaiaEvent, waiaGuardarSinNumero, verifyWaiaSignature, waiaOwnerTakeover, serveWaiaMedia, type WaiaEnvelope } from "./channels/waia";
 import {
   parseMetaComments,
   parseMetaPostbacks,
@@ -604,7 +604,10 @@ app.post("/webhooks/waia", async (c) => {
     await waiaOwnerTakeover(ev, c.env).catch((e) => console.error("waia takeover:", e));
     return c.text("ok", 200);
   }
-  for (const msg of await parseWaiaEvent(ev, c.env, origin)) {
+  const parsed = await parseWaiaEvent(ev, c.env, origin);
+  // Sin número (nombre de usuario): se guarda pausado y se avisa al dueño.
+  if (!parsed.length) await waiaGuardarSinNumero(ev, c.env).catch((e) => console.error("waia sin número:", e));
+  for (const msg of parsed) {
     await ingestOne(c.env, msg); // dedup + catch → nunca tumba el 200 a WAIA
   }
   return c.text("ok", 200);
