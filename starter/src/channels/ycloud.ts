@@ -54,7 +54,8 @@ interface YCloudEchoMessage {
   wamid?: string;
   from?: string; // negocio
   to?: string; // cliente (puede faltar si el cliente usa nombre de usuario)
-  recipientUserId?: string; // BSUID del cliente
+  toUserId?: string; // BSUID del cliente
+  toParentUserId?: string; // BSUID padre (portafolio), solo respaldo
   type?: string;
   customerProfile?: { name?: string };
 }
@@ -265,7 +266,8 @@ export async function parseYCloudEvents(
  */
 export async function ycloudOwnerTakeover(body: YCloudWebhookBody, env: Env): Promise<boolean> {
   if (body.type !== "whatsapp.smb.message.echoes") return false;
-  const phone = clientId(body.whatsappMessage?.to, body.whatsappMessage?.recipientUserId);
+  const wm = body.whatsappMessage;
+  const phone = clientId(wm?.to, wm?.toUserId || wm?.toParentUserId);
   if (!phone) return false;
   const convs = new ConversationsRepo(new Db(env.DB));
   const conv = await convs.getOrCreate("ycloud", phone, body.whatsappMessage?.customerProfile?.name);

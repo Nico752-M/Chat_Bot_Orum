@@ -194,12 +194,25 @@ describe("clientes con nombre de usuario (BSUID, sin teléfono)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("echo del dueño a un cliente sin número → pausa usando recipientUserId", async () => {
+  it("echo del dueño a un cliente sin número → pausa usando toUserId", async () => {
     setPausedUntil.mockClear();
     getOrCreate.mockClear();
-    const ev = { type: "whatsapp.smb.message.echoes", whatsappMessage: { recipientUserId: "CO.777", type: "text" } };
+    const ev = { type: "whatsapp.smb.message.echoes", whatsappMessage: { toUserId: "CO.777", type: "text" } };
     expect(await ycloudOwnerTakeover(ev as any, env)).toBe(true);
     expect((getOrCreate.mock.calls[0] as any)[1]).toBe("CO.777");
     expect(setPausedUntil).toHaveBeenCalled();
+  });
+
+  it("echo sin toUserId usa toParentUserId", async () => {
+    getOrCreate.mockClear();
+    const ev = { type: "whatsapp.smb.message.echoes", whatsappMessage: { toParentUserId: "CO.888", type: "text" } };
+    expect(await ycloudOwnerTakeover(ev as any, env)).toBe(true);
+    expect((getOrCreate.mock.calls[0] as any)[1]).toBe("CO.888");
+  });
+
+  it("echo sin teléfono ni BSUID → no pausa", async () => {
+    setPausedUntil.mockClear();
+    expect(await ycloudOwnerTakeover({ type: "whatsapp.smb.message.echoes", whatsappMessage: {} } as any, env)).toBe(false);
+    expect(setPausedUntil).not.toHaveBeenCalled();
   });
 });
