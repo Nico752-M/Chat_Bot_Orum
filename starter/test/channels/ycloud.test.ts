@@ -20,6 +20,8 @@ import {
   verifyYCloudSignature,
   ycloudOwnerTakeover,
   normalizeYCloudEvents,
+  ycloudDest,
+  ycloudAdapter,
 } from "../../src/channels/ycloud";
 
 const ORIGIN = "https://bot.example.workers.dev";
@@ -144,5 +146,60 @@ describe("normalizeYCloudEvents", () => {
   it("array o { items: [...] } → expande", () => {
     expect(normalizeYCloudEvents([{}, {}])).toHaveLength(2);
     expect(normalizeYCloudEvents({ items: [{}] })).toHaveLength(1);
+  });
+});
+
+describe("clientes con nombre de usuario (BSUID, sin teléfono)", () => {
+  it("sin `from` usa fromUserId completo como channelUserId", async () => {
+    const out = await parseYCloudEvents(
+      inbound({ wamid: "wamid.b", fromUserId: "CO.13491208655302741918", type: "text", text: { body: "hola" }, customerProfile: { name: "Sandra" } }) as any,
+      env,
+      ORIGIN,
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0].channelUserId).toBe("CO.13491208655302741918");
+    expect(out[0].displayName).toBe("Sandra");
+  });
+
+  it("si trae teléfono, el teléfono manda (misma conversación de siempre)", async () => {
+    const out = await parseYCloudEvents(
+      inbound({ wamid: "wamid.c", from: "+57 300 111 2222", fromUserId: "CO.999", type: "text", text: { body: "hola" } }) as any,
+      env,
+      ORIGIN,
+    );
+    expect(out[0].channelUserId).toBe("573001112222");
+  });
+
+  it("sin teléfono ni BSUID válido → se descarta", async () => {
+    const out = await parseYCloudEvents(inbound({ wamid: "w", type: "text", text: { body: "x" } }) as any, env, ORIGIN);
+    expect(out).toEqual([]);
+  });
+
+  it("ycloudDest: BSUID → recipient (sin to); número → to con +", () => {
+    expect(ycloudDest("CO.123abc")).toEqual({ recipient: "CO.123abc" });
+    expect(ycloudDest("573001112222")).toEqual({ to: "+573001112222" });
+  });
+
+  it("sendReply a un BSUID manda `recipient` y no `to`", async () => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await ycloudAdapter.sendReply(
+      { channel: "ycloud", channelUserId: "CO.13491208655302741918", chunks: ["hola"] } as any,
+      { YCLOUD_API_KEY: "k", YCLOUD_WA_FROM: "+573000000000" } as any,
+    );
+    const body = JSON.parse((fetchMock.mock.calls[0] as any)[1].body);
+    expect(body.recipient).toBe("CO.13491208655302741918");
+    expect(body.to).toBeUndefined();
+    expect(body.from).toBe("+573000000000");
+    vi.unstubAllGlobals();
+  });
+
+  it("echo del dueño a un cliente sin número → pausa usando recipientUserId", async () => {
+    setPausedUntil.mockClear();
+    getOrCreate.mockClear();
+    const ev = { type: "whatsapp.smb.message.echoes", whatsappMessage: { recipientUserId: "CO.777", type: "text" } };
+    expect(await ycloudOwnerTakeover(ev as any, env)).toBe(true);
+    expect((getOrCreate.mock.calls[0] as any)[1]).toBe("CO.777");
+    expect(setPausedUntil).toHaveBeenCalled();
   });
 });
