@@ -44,13 +44,18 @@ interface YCloudInboundMessage {
   image?: YCloudMedia;
   audio?: YCloudMedia;
   document?: YCloudMedia & { filename?: string };
+  /** BSUID del cliente ("CO.…"): siempre viene; `from` (teléfono) puede faltar si usa nombre de usuario. */
+  fromUserId?: string;
+  fromParentUserId?: string;
   customerProfile?: { name?: string; username?: string };
 }
 
 interface YCloudEchoMessage {
   wamid?: string;
   from?: string; // negocio
-  to?: string; // cliente
+  to?: string; // cliente (puede faltar si el cliente usa nombre de usuario)
+  toUserId?: string; // BSUID del cliente
+  toParentUserId?: string; // BSUID padre (portafolio), solo respaldo
   type?: string;
   customerProfile?: { name?: string };
 }
@@ -66,6 +71,29 @@ interface YCloudWebhookBody {
 /** Número → solo dígitos, para un channelUserId estable entre recibir y enviar. */
 function normPhone(p: string | undefined | null): string {
   return (p ?? "").replace(/[^\d]/g, "");
+}
+
+/** BSUID de Meta (p. ej. "CO.1349…"): país, punto y alfanuméricos. Se usa COMPLETO, sin tocarlo. */
+const BSUID_RE = /^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$/;
+
+/**
+ * Identificador estable del cliente: su NÚMERO (solo dígitos) si viene; si no, su BSUID
+ * (cliente con nombre de usuario y número oculto). Así reciben la misma lógica del bot.
+ */
+function clientId(phone: string | undefined | null, bsuid: string | undefined | null): string {
+  const digits = /^[+\d\s()-]+$/.test(phone ?? "") ? normPhone(phone) : "";
+  if (digits) return digits;
+  for (const v of [bsuid, phone]) {
+    const t = (v ?? "").trim();
+    if (BSUID_RE.test(t)) return t;
+  }
+  return "";
+}
+
+/** Destinatario del envío: `to` con "+número", o `recipient` con el BSUID (sin `to`). */
+export function ycloudDest(channelUserId: string): { to: string } | { recipient: string } {
+  if (BSUID_RE.test(channelUserId)) return { recipient: channelUserId };
+  return { to: channelUserId.startsWith("+") ? channelUserId : `+${channelUserId}` };
 }
 
 async function hmacHex(secret: string, message: string): Promise<string> {
@@ -178,8 +206,11 @@ export async function parseYCloudEvents(
   if (body.type && body.type !== "whatsapp.inbound_message.received") return [];
   const m = body.whatsappInboundMessage;
   if (!m) return [];
-  const from = normPhone(m.from);
-  if (!from) return [];
+  const from = clientId(m.from, m.fromUserId);
+  if (!from) {
+    console.warn("ycloud drop: mensaje sin teléfono ni BSUID utilizable", JSON.stringify({ type: m.type }));
+    return [];
+  }
 
   let text: string | undefined;
   let audioUrl: string | undefined;
@@ -235,7 +266,8 @@ export async function parseYCloudEvents(
  */
 export async function ycloudOwnerTakeover(body: YCloudWebhookBody, env: Env): Promise<boolean> {
   if (body.type !== "whatsapp.smb.message.echoes") return false;
-  const phone = normPhone(body.whatsappMessage?.to);
+  const wm = body.whatsappMessage;
+  const phone = clientId(wm?.to, wm?.toUserId || wm?.toParentUserId);
   if (!phone) return false;
   const convs = new ConversationsRepo(new Db(env.DB));
   const conv = await convs.getOrCreate("ycloud", phone, body.whatsappMessage?.customerProfile?.name);
@@ -270,7 +302,7 @@ export const ycloudAdapter: ChannelAdapter = {
         headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
         body: JSON.stringify({
           from,
-          to: `+${reply.channelUserId}`,
+          ...ycloudDest(reply.channelUserId),
           type: "text",
           text: { body: reply.chunks[i] },
         }),
@@ -285,12 +317,12 @@ export const ycloudAdapter: ChannelAdapter = {
     for (const m of reply.media ?? []) {
       const payload =
         m.kind === "image"
-          ? { from, to: `+${reply.channelUserId}`, type: "image", image: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
+          ? { from, ...ycloudDest(reply.channelUserId), type: "image", image: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
           : m.kind === "video"
-            ? { from, to: `+${reply.channelUserId}`, type: "video", video: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
+            ? { from, ...ycloudDest(reply.channelUserId), type: "video", video: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
             : m.kind === "file"
-              ? { from, to: `+${reply.channelUserId}`, type: "document", document: { link: m.url, ...(m.filename ? { filename: m.filename } : {}), ...(m.caption ? { caption: m.caption } : {}) } }
-              : { from, to: `+${reply.channelUserId}`, type: "audio", audio: { link: m.url } };
+              ? { from, ...ycloudDest(reply.channelUserId), type: "document", document: { link: m.url, ...(m.filename ? { filename: m.filename } : {}), ...(m.caption ? { caption: m.caption } : {}) } }
+              : { from, ...ycloudDest(reply.channelUserId), type: "audio", audio: { link: m.url } };
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
@@ -324,7 +356,7 @@ export async function sendYCloudTemplate(
     headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
     body: JSON.stringify({
       from,
-      to: to.startsWith("+") ? to : `+${to}`,
+      ...ycloudDest(to),
       type: "template",
       template: {
         name,
