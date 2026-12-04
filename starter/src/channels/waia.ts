@@ -258,8 +258,7 @@ export async function parseWaiaEvent(
 }
 
 /**
- * Cliente SIN número (nombre de usuario): WAIA no documenta cómo responderle, así que el bot
- * NO contesta. Se guarda el mensaje en una conversación PAUSADA (se ve en el panel) y se
+ * Cliente SIN número (nombre de usuario): solo se intenta mandarle la bienvenida. Se guarda el mensaje en una conversación PAUSADA (se ve en el panel) y se
  * avisa al dueño para que responda desde la app de WhatsApp Business. Devuelve true si guardó.
  */
 export async function waiaGuardarSinNumero(body: WaiaEnvelope, env: Env): Promise<boolean> {
@@ -289,39 +288,51 @@ export async function waiaGuardarSinNumero(body: WaiaEnvelope, env: Env): Promis
     heading: "💬 Escribió un cliente sin número",
     body:
       `${nombre ? nombre + ": " : ""}${texto.slice(0, 200)}\n\n` +
-      "El bot no puede responderle (usa nombre de usuario). Contéstale desde la app de WhatsApp Business.",
+      "Usa nombre de usuario. Revisa el chat en la app de WhatsApp Business y sigue la conversación desde ahí.",
   }).catch((e) => console.warn("waia sin número: aviso falló:", e));
-  await probarRespuestaSinNumero(env, cand);
+  await saludarSinNumero(env, cand, conv.id);
   console.warn("waia sin número: guardado y avisado", JSON.stringify({ conv: conv.id }));
   return true;
 }
 
+// Misma bienvenida de member/config.local.ts.
+const BIENVENIDA = [
+  "Hola! ✨ Con ORUM puedes ahorrar cuando sales a comer, te haces las uñas o haces tus actividades normales del día a día en comercios aliados de Tuluá. La membresía cuesta $30.000 al mes. Para usarla, presentas tu tarjeta ORUM en el comercio aliado y recibes el beneficio que ofrece:\n• Descuentos del 10% al 50%\n• 2x1 en algunos productos\n• Regalos y cortesías\n• Precios especiales por tener la membresía de ORUM\nRecuerda verificar el beneficio de cada comercio en https://cluborum.com/explorar",
+  "¿Con qué te ayudamos hoy?\n• Ver beneficios\n• Comprar membresía\n• Tengo una duda\n• Renovar membresía",
+];
+
+/** BSUID de Meta (p. ej. "CO.1349…"): país, punto y alfanuméricos. Se usa completo. */
+const BSUID_RE = /^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$/;
+
 /**
- * PRUEBA: intenta responderle a un cliente sin número mandando el identificador tal cual
- * llegó (sin pasarlo a dígitos) en `to`. Si WAIA lo rechaza no se envía nada; el log
- * "waia prueba sin número" deja el código y el motivo exacto para saber si se puede.
+ * Manda la bienvenida a un cliente sin número. En la API de Meta se le escribe con
+ * `recipient` = BSUID y SIN `to`. WAIA no lo documenta: si lo rechaza, no se envía nada y
+ * el log "waia bienvenida sin número" deja el código y el motivo.
  */
-async function probarRespuestaSinNumero(env: Env, rawId: string | undefined): Promise<void> {
-  if (!rawId || !env.WAIA_API_KEY || !env.WAIA_CONNECTION_ID) return;
-  try {
-    const res = await fetch(`${WAIA_BASE}/messages`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${env.WAIA_API_KEY}`,
-        "Idempotency-Key": crypto.randomUUID(),
-      },
-      body: JSON.stringify({
-        connectionId: env.WAIA_CONNECTION_ID,
-        to: rawId,
-        type: "text",
-        text: { body: "Hola 👋 Recibimos tu mensaje. En unos minutos te atendemos." },
-      }),
-    });
-    const detalle = (await res.text().catch(() => "")).slice(0, 300);
-    console.warn("waia prueba sin número:", JSON.stringify({ status: res.status, ok: res.ok, detalle }));
-  } catch (e) {
-    console.warn("waia prueba sin número: error de red", e);
+async function saludarSinNumero(env: Env, bsuid: string | undefined, convId: string): Promise<void> {
+  if (!bsuid || !BSUID_RE.test(bsuid) || !env.WAIA_API_KEY || !env.WAIA_CONNECTION_ID) return;
+  const { MessagesRepo } = await import("../db/messages");
+  const msgs = new MessagesRepo(new Db(env.DB));
+  if ((await msgs.lastN(convId, 20)).some((x) => x.role === "assistant")) return; // ya se saludó
+  for (const body of BIENVENIDA) {
+    try {
+      const res = await fetch(`${WAIA_BASE}/messages`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${env.WAIA_API_KEY}`,
+          "Idempotency-Key": crypto.randomUUID(),
+        },
+        body: JSON.stringify({ connectionId: env.WAIA_CONNECTION_ID, recipient: bsuid, type: "text", text: { body } }),
+      });
+      const detalle = (await res.text().catch(() => "")).slice(0, 300);
+      console.warn("waia bienvenida sin número:", JSON.stringify({ status: res.status, ok: res.ok, detalle }));
+      if (!res.ok) return;
+      await msgs.append(convId, "assistant", body);
+    } catch (e) {
+      console.warn("waia bienvenida sin número: error de red", e);
+      return;
+    }
   }
 }
 
