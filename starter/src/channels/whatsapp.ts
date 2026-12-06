@@ -14,12 +14,17 @@
 import type { ChannelAdapter, IncomingMessage, OutgoingReply, SendOptions } from "./shared";
 import { reportSendFailure } from "./shared";
 import type { Env } from "../env";
+import { Db } from "../db/client";
+import { ConversationsRepo } from "../db/conversations";
+import { resolveTakeoverMs } from "../db/settings";
 
 const GRAPH_VERSION = "v21.0";
 const MEDIA_TTL_MS = 10 * 60 * 1000; // la URL firmada del proxy vive 10 min
 
 interface WaMessage {
   from?: string;
+  /** BSUID del cliente ("CO.…"): siempre viene; `from` puede faltar si usa nombre de usuario. */
+  from_user_id?: string;
   id?: string;
   timestamp?: string;
   type?: string;
@@ -40,10 +45,20 @@ interface WaChange {
   value?: {
     messaging_product?: string;
     metadata?: { phone_number_id?: string; display_phone_number?: string };
-    contacts?: { profile?: { name?: string }; wa_id?: string }[];
+    contacts?: { profile?: { name?: string; username?: string }; wa_id?: string; user_id?: string }[];
     messages?: WaMessage[];
     statuses?: unknown[];
+    /** COEXISTENCIA (field "smb_message_echoes"): lo que el dueño escribió desde su app. */
+    message_echoes?: WaEcho[];
   };
+}
+
+interface WaEcho {
+  from?: string; // el negocio
+  to?: string; // cliente (puede faltar si usa nombre de usuario)
+  to_user_id?: string; // BSUID del cliente
+  id?: string;
+  type?: string;
 }
 
 interface WaWebhookBody {
@@ -51,9 +66,45 @@ interface WaWebhookBody {
   entry?: { id?: string; changes?: WaChange[] }[];
 }
 
-/** Secret para firmar el webhook y las URLs de media (Cloud usa el App Secret). */
+/**
+ * Secret para firmar el webhook y las URLs de media. Con Cloud API propio es el App
+ * Secret. Con EasyCoexistence NO hay App Secret nuestro (Meta firma con el de ellos),
+ * así que cae al secreto de la ruta del webhook para firmar las URLs de media.
+ */
 function appSecret(env: Env): string {
-  return env.WHATSAPP_APP_SECRET || env.META_APP_SECRET || "";
+  return env.WHATSAPP_APP_SECRET || env.META_APP_SECRET || env.WHATSAPP_PATH_SECRET || "";
+}
+
+/** Base de la API de envío: Graph por defecto, o la que entregue el proveedor. */
+function apiBase(env: Env): string {
+  return (env.WHATSAPP_API_BASE || `https://graph.facebook.com/${GRAPH_VERSION}`).replace(/\/$/, "");
+}
+
+/** BSUID de Meta (p. ej. "CO.1349…"): país, punto y alfanuméricos. Se usa COMPLETO, sin tocarlo. */
+const BSUID_RE = /^[A-Z]{2}\.(ENT\.)?[A-Za-z0-9]{1,128}$/;
+
+function normPhone(p: string | undefined | null): string {
+  return (p ?? "").replace(/[^\d]/g, "");
+}
+
+/**
+ * Identificador estable del cliente: su NÚMERO (solo dígitos) si viene; si no, su BSUID
+ * (cliente con nombre de usuario y número oculto). Igual que ycloud.ts.
+ */
+export function waClientId(phone: string | undefined | null, bsuid: string | undefined | null): string {
+  const digits = /^[+\d\s()-]+$/.test(phone ?? "") ? normPhone(phone) : "";
+  if (digits) return digits;
+  for (const v of [bsuid, phone]) {
+    const t = (v ?? "").trim();
+    if (BSUID_RE.test(t)) return t;
+  }
+  return "";
+}
+
+/** Destinatario del envío: `to` con el número, o `recipient` con el BSUID (sin `to`). */
+export function waDest(channelUserId: string): { to: string } | { recipient: string } {
+  if (BSUID_RE.test(channelUserId)) return { recipient: channelUserId };
+  return { to: channelUserId };
 }
 
 async function hmacHex(secret: string, message: string): Promise<string> {
@@ -73,6 +124,17 @@ function timingSafeEqual(a: string, b: string): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+/**
+ * Autenticación por RUTA para EasyCoexistence: el POST llega a
+ * /webhooks/whatsapp/<secreto>. Fail-closed: sin WHATSAPP_PATH_SECRET configurado, o
+ * con menos de 32 caracteres, siempre false (un secreto corto se adivina).
+ */
+export function verifyWhatsappPathSecret(given: string | undefined | null, env: Env): boolean {
+  const expected = env.WHATSAPP_PATH_SECRET ?? "";
+  if (expected.length < 32 || !given) return false;
+  return timingSafeEqual(given, expected);
 }
 
 /** Construye la URL firmada del proxy para un media_id (o null si no hay secret/base). */
@@ -104,11 +166,18 @@ export async function parseWhatsAppEvents(
       if (!value?.messages?.length) continue; // statuses-only u otros → ignora
       const nameByWaId = new Map<string, string>();
       for (const c of value.contacts ?? []) {
-        if (c.wa_id && c.profile?.name) nameByWaId.set(c.wa_id, c.profile.name);
+        const nm = c.profile?.name || c.profile?.username;
+        if (!nm) continue;
+        if (c.wa_id) nameByWaId.set(c.wa_id, nm);
+        if (c.user_id) nameByWaId.set(c.user_id, nm);
       }
       for (const m of value.messages ?? []) {
-        const from = m.from;
-        if (!from) continue;
+        // Número si viene; si no (usuario con nombre de usuario), su BSUID.
+        const from = waClientId(m.from, m.from_user_id);
+        if (!from) {
+          console.warn("whatsapp drop: mensaje sin teléfono ni BSUID utilizable", JSON.stringify({ type: m.type }));
+          continue;
+        }
         let text: string | undefined;
         let audioUrl: string | undefined;
         let imageUrl: string | undefined;
@@ -139,7 +208,7 @@ export async function parseWhatsAppEvents(
         out.push({
           channel: "whatsapp",
           channelUserId: String(from),
-          displayName: nameByWaId.get(from),
+          displayName: nameByWaId.get(m.from ?? "") ?? nameByWaId.get(m.from_user_id ?? "") ?? nameByWaId.get(from),
           text,
           audioUrl,
           imageUrl,
@@ -155,6 +224,41 @@ export async function parseWhatsAppEvents(
     }
   }
   return out;
+}
+
+/**
+ * COEXISTENCIA. Webhook `smb_message_echoes`: el dueño respondió a un cliente DESDE SU
+ * APP de WhatsApp Business. Pausa esa conversación (takeover), igual que ycloud.ts, para
+ * que el bot no conteste encima. El cliente es `to` (número) o, si falta, `to_user_id`.
+ * Devuelve cuántas conversaciones pausó.
+ */
+export async function whatsappOwnerTakeover(body: WaWebhookBody, env: Env): Promise<number> {
+  const clients = new Set<string>();
+  const names = new Map<string, string>();
+  for (const entry of body.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      if (change.field !== "smb_message_echoes") continue;
+      for (const c of change.value?.contacts ?? []) {
+        const id = waClientId(c.wa_id, c.user_id);
+        const nm = c.profile?.name || c.profile?.username;
+        if (id && nm) names.set(id, nm);
+      }
+      for (const e of change.value?.message_echoes ?? []) {
+        const id = waClientId(e.to, e.to_user_id);
+        if (id) clients.add(id);
+        else console.warn("whatsapp echo sin teléfono ni BSUID utilizable");
+      }
+    }
+  }
+  if (!clients.size) return 0;
+  const convs = new ConversationsRepo(new Db(env.DB));
+  const until = Date.now() + (await resolveTakeoverMs(env));
+  for (const id of clients) {
+    const conv = await convs.getOrCreate("whatsapp", id, names.get(id));
+    await convs.setPausedUntil(conv.id, until);
+    console.log("whatsapp coexistence: owner replied from app → paused", JSON.stringify({ client: id }));
+  }
+  return clients.size;
 }
 
 /**
@@ -210,7 +314,7 @@ export const whatsappAdapter: ChannelAdapter = {
     if (!phoneId || !token) {
       throw new Error("WhatsApp Cloud: falta WHATSAPP_PHONE_NUMBER_ID o WHATSAPP_ACCESS_TOKEN.");
     }
-    const url = `https://graph.facebook.com/${GRAPH_VERSION}/${phoneId}/messages`;
+    const url = `${apiBase(env)}/${phoneId}/messages`;
     for (let i = 0; i < reply.chunks.length; i++) {
       const delay = i === 0 ? 0 : reply.interChunkDelayMs ?? 1000;
       if (delay > 0) await new Promise((r) => setTimeout(r, delay));
@@ -228,7 +332,7 @@ export const whatsappAdapter: ChannelAdapter = {
         ? {
           messaging_product: "whatsapp",
           recipient_type: "individual",
-          to: reply.channelUserId,
+          ...waDest(reply.channelUserId),
           type: "interactive",
           interactive: {
             type: "button",
@@ -244,7 +348,7 @@ export const whatsappAdapter: ChannelAdapter = {
         : {
           messaging_product: "whatsapp",
           recipient_type: "individual",
-          to: reply.channelUserId,
+          ...waDest(reply.channelUserId),
           type: "text",
           text: { preview_url: false, body: textoPlano },
         };
@@ -269,19 +373,19 @@ export const whatsappAdapter: ChannelAdapter = {
         await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", to: reply.channelUserId, type: "text", text: { preview_url: false, body: m.caption } }),
+          body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", ...waDest(reply.channelUserId), type: "text", text: { preview_url: false, body: m.caption } }),
         }).catch((e) => console.error("[whatsapp] caption send:", e));
       }
       // Video: type "video" + link + caption nativo (mp4/3gpp ≤16MB, H.264+AAC).
       // Documento: type "document" + filename (lo que el cliente ve en la burbuja).
       const payload =
         m.kind === "image"
-          ? { messaging_product: "whatsapp", recipient_type: "individual", to: reply.channelUserId, type: "image", image: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
+          ? { messaging_product: "whatsapp", recipient_type: "individual", ...waDest(reply.channelUserId), type: "image", image: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
           : m.kind === "video"
-            ? { messaging_product: "whatsapp", recipient_type: "individual", to: reply.channelUserId, type: "video", video: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
+            ? { messaging_product: "whatsapp", recipient_type: "individual", ...waDest(reply.channelUserId), type: "video", video: { link: m.url, ...(m.caption ? { caption: m.caption } : {}) } }
             : m.kind === "file"
-              ? { messaging_product: "whatsapp", recipient_type: "individual", to: reply.channelUserId, type: "document", document: { link: m.url, ...(m.filename ? { filename: m.filename } : {}), ...(m.caption ? { caption: m.caption } : {}) } }
-              : { messaging_product: "whatsapp", recipient_type: "individual", to: reply.channelUserId, type: "audio", audio: { link: m.url } };
+              ? { messaging_product: "whatsapp", recipient_type: "individual", ...waDest(reply.channelUserId), type: "document", document: { link: m.url, ...(m.filename ? { filename: m.filename } : {}), ...(m.caption ? { caption: m.caption } : {}) } }
+              : { messaging_product: "whatsapp", recipient_type: "individual", ...waDest(reply.channelUserId), type: "audio", audio: { link: m.url } };
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -311,13 +415,13 @@ export async function sendWhatsappTemplate(
   const components = bodyParams.length
     ? [{ type: "body", parameters: bodyParams.map((t) => ({ type: "text", text: t })) }]
     : [];
-  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneId}/messages`, {
+  const res = await fetch(`${apiBase(env)}/${phoneId}/messages`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
     body: JSON.stringify({
       messaging_product: "whatsapp",
       recipient_type: "individual",
-      to,
+      ...waDest(to),
       type: "template",
       template: {
         name,

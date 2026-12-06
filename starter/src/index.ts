@@ -10,7 +10,7 @@ import { demoPage, demoPoll, demoEnabled, demoTurnsUsed, demoOverLimit } from ".
 import { manychatAdapter } from "./channels/manychat";
 import { twilioAdapter } from "./channels/twilio";
 import { parseMetaEvents, verifyMetaSignature, metaProfileName } from "./channels/meta";
-import { parseWhatsAppEvents, serveWhatsAppMedia } from "./channels/whatsapp";
+import { parseWhatsAppEvents, serveWhatsAppMedia, whatsappOwnerTakeover, verifyWhatsappPathSecret } from "./channels/whatsapp";
 import { serveOutboundMedia } from "./media/outbound";
 import { parseKapsoEvents, verifyKapsoSignature, kapsoOwnerTakeover, normalizeKapsoEvents } from "./channels/kapso";
 import { parseZernioEvents, verifyZernioSignature, normalizeZernioEvents, rememberZernioCtx } from "./channels/zernio";
@@ -455,8 +455,45 @@ app.post("/webhooks/whatsapp", async (c) => {
     return c.text("bad json", 400);
   }
   const origin = c.env.DASHBOARD_BASE_URL || new URL(c.req.url).origin;
+  // COEXISTENCIA: eco de lo que el dueño escribió desde su app → pausa esa conversación.
+  await whatsappOwnerTakeover(body as any, c.env).catch((e) => console.error("whatsapp takeover:", e));
   for (const msg of await parseWhatsAppEvents(body as any, c.env, origin)) {
     await ingestOne(c.env, msg); // dedup + catch → nunca tumba el 200 a WhatsApp
+  }
+  return c.text("EVENT_RECEIVED", 200);
+});
+
+// GET por EASYCOEXISTENCIA: handshake de verificación (hub.challenge) en la misma ruta
+// con secreto. Exige el secreto de la ruta Y el WHATSAPP_VERIFY_TOKEN.
+app.get("/webhooks/whatsapp/:secret", (c) => {
+  if (!verifyWhatsappPathSecret(c.req.param("secret"), c.env)) return c.text("forbidden", 403);
+  const expected = c.env.WHATSAPP_VERIFY_TOKEN;
+  if (
+    c.req.query("hub.mode") === "subscribe" &&
+    expected &&
+    c.req.query("hub.verify_token") === expected
+  ) {
+    return c.text(c.req.query("hub.challenge") ?? "", 200);
+  }
+  return c.text("forbidden", 403);
+});
+
+// POST por EASYCOEXISTENCIA: Meta firma el webhook con el secreto de la app DE ELLOS
+// (no lo conocemos, no se puede validar). Se autentica con un secreto largo y aleatorio
+// en la ruta: /webhooks/whatsapp/<WHATSAPP_PATH_SECRET>. Mismo procesamiento que arriba
+// (BSUID, ecos y media). No loguear esta URL completa.
+app.post("/webhooks/whatsapp/:secret", async (c) => {
+  if (!verifyWhatsappPathSecret(c.req.param("secret"), c.env)) return c.text("forbidden", 403);
+  let body: unknown;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.text("bad json", 400);
+  }
+  const origin = c.env.DASHBOARD_BASE_URL || new URL(c.req.url).origin;
+  await whatsappOwnerTakeover(body as any, c.env).catch((e) => console.error("whatsapp takeover:", e));
+  for (const msg of await parseWhatsAppEvents(body as any, c.env, origin)) {
+    await ingestOne(c.env, msg); // dedup + catch → nunca tumba el 200
   }
   return c.text("EVENT_RECEIVED", 200);
 });

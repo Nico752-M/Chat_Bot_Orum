@@ -152,6 +152,12 @@ export interface Env {
   WHATSAPP_ACCESS_TOKEN?: string;     // token del system user / WABA (Bearer)
   WHATSAPP_VERIFY_TOKEN?: string;     // handshake GET del webhook (si falta, usa META_VERIFY_TOKEN)
   WHATSAPP_APP_SECRET?: string;       // firma X-Hub-Signature-256 (si falta, usa META_APP_SECRET)
+  // EasyCoexistence (Meta manda el webhook firmado con el secreto de ELLOS, que no podemos
+  // validar): se autentica con un secreto largo y aleatorio (≥32 chars) en la RUTA
+  // /webhooks/whatsapp/<secreto>. También firma las URLs de media si no hay App Secret.
+  WHATSAPP_PATH_SECRET?: string;
+  // Base de la API de envío si el proveedor da una distinta a Graph (sin barra final).
+  WHATSAPP_API_BASE?: string;
   // WhatsApp por KAPSO (proxy de la Cloud API con COEXISTENCIA — el negocio
   // conserva su app de WhatsApp Business en el mismo número). Extra a Twilio y
   // Cloud API. Envío por api.kapso.ai (X-API-Key); webhook de eventos Kapso.
